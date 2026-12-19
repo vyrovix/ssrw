@@ -1,0 +1,32 @@
+[package]
+name = "simplescreenrecorder"
+version = "0.4.4"
+edition = "2024"
+build = "build.rs"
+license = "GPL-3.0-or-later"
+description = "Linux screen recorder"
+repository = "https://github.com/vyrovix/ssrw"
+
+[build-dependencies]
+cc = "1.2"
+pkg-config = "0.3"
+
+[[bin]]
+name = "simplescreenrecorder"
+path = "rust-src/main.rs"
+
+[[bin]]
+name = "x264-preset-translator"
+path = "rust-src/x264_preset_translator.rs"
+
+[[bin]]
+name = "ssr-glinject"
+path = "rust-src/glinject.rs"
+
+[[bin]]
+name = "ssr-maintenance"
+path = "rust-src/maintenance.rs"
+
+[[bin]]
+name = "ssr-translations"
+path = "rust-src/translations.rs"

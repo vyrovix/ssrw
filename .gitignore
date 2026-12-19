@@ -29,3 +29,6 @@ src/simplescreenrecorder
 
 private-*
 .vscode
+
+# Cargo
+/target/

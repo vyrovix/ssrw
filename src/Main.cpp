@@ -28,7 +28,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "MainWindow.h"
 #include "ScreenScaling.h"
 
-int main(int argc, char* argv[]) {
+extern "C" int ssr_cpp_main(int argc, char* argv[]) {
 
 	XInitThreads();
 
