@@ -34,11 +34,13 @@ Run the application from the repository:
 
     cargo run --release --bin simplescreenrecorder
 
-The build script auto-detects optional ALSA, PulseAudio, JACK and PipeWire
-development packages. A missing optional package disables that backend and
-prints a Cargo warning. Set a backend override to `1` to require its development
-package, or `0` to disable it. FFmpeg, Qt, and the X11 development libraries
-are always required. Qt 4 is no longer supported by the Cargo build.
+The build script auto-detects optional ALSA, PulseAudio, JACK, PipeWire and
+V4L2 development packages. V4L2 requires `libv4l2` (the `libv4l2` pkg-config
+module and `libv4l2.h`), not only the Linux kernel video-device headers. A
+missing optional package disables that backend and prints a Cargo warning.
+Set a backend override to `1` to require its development package, or `0` to
+disable it. FFmpeg, Qt, and the X11 development libraries are always required.
+Qt 4 is no longer supported by the Cargo build.
 
 The following environment variables can override optional-backend detection
 (`1` requires the backend and its development package; `0` disables it):
@@ -108,10 +110,11 @@ Required development dependencies:
   `libavutil`, `libswscale`)
 - X11, Xext, Xfixes, Xi and Xinerama development libraries
 
-Optional development dependencies enable ALSA, PulseAudio, JACK, PipeWire and
-OpenGL injection. V4L2 support uses the Linux kernel video-device headers.
-OpenGL injection is built for the host architecture; the historical optional
-32-bit GLInject companion is not part of the initial Cargo migration.
+Optional development dependencies enable ALSA, PulseAudio, JACK, PipeWire,
+V4L2 (`libv4l2`), and OpenGL injection. V4L2 also requires the Linux kernel
+video-device headers. OpenGL injection is built for the host architecture; the
+historical optional 32-bit GLInject companion is not part of the initial Cargo
+migration.
 
 For systems using Libav rather than FFmpeg, set
 `ENABLE_FFMPEG_VERSIONS=0` when building. The default is `1` for FFmpeg.
