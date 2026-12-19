@@ -34,12 +34,14 @@ Run the application from the repository:
 
     cargo run --release --bin simplescreenrecorder
 
-The build script detects optional ALSA, PulseAudio, JACK and PipeWire
+The build script auto-detects optional ALSA, PulseAudio, JACK and PipeWire
 development packages. A missing optional package disables that backend and
-prints a Cargo warning. FFmpeg, Qt, and the X11 development libraries are
-required. Qt 4 is no longer supported by the Cargo build.
+prints a Cargo warning. Set a backend override to `1` to require its development
+package, or `0` to disable it. FFmpeg, Qt, and the X11 development libraries
+are always required. Qt 4 is no longer supported by the Cargo build.
 
-The following environment variables can override feature detection:
+The following environment variables can override optional-backend detection
+(`1` requires the backend and its development package; `0` disables it):
 
 - `WITH_ALSA=0`
 - `WITH_PULSEAUDIO=0`
@@ -68,8 +70,18 @@ The Rust `ssr-glinject` executable replaces the former shell wrapper. It
 supports the same command-line options and launches the requested program
 with `libssr-glinject.so` added to `LD_PRELOAD`.
 
-The build generates Qt `.qm` translation catalogs when `lrelease` is
-available. The original `.ts` translation sources remain unchanged.
+The build locates Qt host tools (`moc`, `rcc`, and optionally `lrelease`) using
+Qt's `QT_HOST_LIBEXECS`/`QT_HOST_BINS` query values, the Qt library directory,
+and common distribution paths. This includes Qt 6 installations that keep
+build tools under paths such as `/usr/lib64/qt6/libexec`. Tool versions are
+checked against the Qt Widgets version selected by pkg-config so a Qt 5 tool
+is not accidentally used with Qt 6 (or vice versa).
+
+For custom Qt installations, set `SSR_QT_TOOLS_DIR` to the directory containing
+the Qt tools, or set individual executable paths with `SSR_MOC`, `SSR_RCC`, and
+`SSR_LRELEASE`. `lrelease` remains optional; without it, the application builds
+but translated `.qm` catalogs are not generated. The original `.ts`
+translation sources remain unchanged.
 
 Update translation sources with Qt Linguist:
 

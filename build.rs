@@ -4,12 +4,190 @@ fn enabled(name: &str, default: bool) -> bool {
     env::var(name).map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(default)
 }
-fn tool(name: &str, candidates: &[&str]) -> PathBuf {
-    if let Ok(value) = env::var(name) { return value.into(); }
-    for candidate in candidates {
-        if Command::new(*candidate).arg("--version").output().is_ok() { return (*candidate).into(); }
+
+// Optional backends are auto-detected when their override is unset. An
+// explicit `WITH_* = 1` makes the dependency mandatory, while `WITH_* = 0`
+// disables probing and support entirely.
+fn feature_override(name: &str) -> Option<bool> {
+    env::var(name).ok().map(|value| {
+        matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    })
+}
+fn version_matches_qt(output: &str, major: &str) -> bool {
+    let prefix = format!("{major}.");
+    output
+        .split(|character: char| !(character.is_ascii_digit() || character == '.'))
+        .any(|token| token.starts_with(&prefix))
+}
+
+fn qt_tool_has_version(path: &Path, major: &str) -> bool {
+    for argument in ["--version", "-v", "-version"] {
+        let Ok(output) = Command::new(path).arg(argument).output() else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if version_matches_qt(&format!("{stdout}\n{stderr}"), major) {
+            return true;
+        }
     }
-    panic!("Required Qt tool not found (set {name} or install one of: {})", candidates.join(", "));
+    false
+}
+
+fn add_qt_tool_dir(directories: &mut Vec<PathBuf>, value: &str) {
+    let directory = PathBuf::from(value.trim());
+    if !value.trim().is_empty() && directory.is_dir() && !directories.contains(&directory) {
+        directories.push(directory);
+    }
+}
+
+fn query_qt_tool_dirs(
+    directories: &mut Vec<PathBuf>,
+    program: &str,
+    query_flag: &str,
+    major: &str,
+) {
+    let Ok(version) = Command::new(program)
+        .args([query_flag, "QT_VERSION"])
+        .output()
+    else {
+        return;
+    };
+    if !version.status.success()
+        || !version_matches_qt(&String::from_utf8_lossy(&version.stdout), major)
+    {
+        return;
+    }
+
+    // QT_HOST_LIBEXECS is the canonical Qt location for build-time tools such
+    // as moc and rcc. QT_HOST_BINS is also checked for older Qt installations.
+    for variable in ["QT_HOST_LIBEXECS", "QT_HOST_BINS"] {
+        if let Ok(output) = Command::new(program).args([query_flag, variable]).output() {
+            if output.status.success() {
+                add_qt_tool_dir(directories, &String::from_utf8_lossy(&output.stdout));
+            }
+        }
+    }
+}
+
+fn qt_tool_dirs(major: &str, library_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let qt_directory = format!("qt{major}");
+    let mut directories = Vec::new();
+
+    // Explicit host-tool locations take priority. This is useful for custom
+    // Qt prefixes and cross-compilation setups.
+    for variable in ["SSR_QT_TOOLS_DIR", "QT_HOST_LIBEXECS", "QT_HOST_BINS"] {
+        if let Some(value) = env::var_os(variable) {
+            for directory in env::split_paths(&value) {
+                if directory.is_dir() && !directories.contains(&directory) {
+                    directories.push(directory);
+                }
+            }
+        }
+    }
+
+    // Ask the matching Qt installation for its own host-tool directories.
+    // Generic qtpaths/qmake are accepted only when their reported Qt major
+    // version matches the Widgets library selected through pkg-config.
+    let (qtpaths, qmake): (&[&str], &[&str]) = if major == "6" {
+        (&["qtpaths6", "qtpaths-qt6", "qtpaths"], &["qmake6", "qmake-qt6", "qmake"])
+    } else {
+        (&["qtpaths5", "qtpaths-qt5", "qtpaths"], &["qmake5", "qmake-qt5", "qmake"])
+    };
+    for program in qtpaths {
+        query_qt_tool_dirs(&mut directories, program, "--query", major);
+    }
+    for program in qmake {
+        query_qt_tool_dirs(&mut directories, program, "-query", major);
+    }
+
+    // Derive paths from the Qt library directory reported by pkg-config.
+    // This covers multiarch and Gentoo's /usr/lib64/qt6/libexec layout.
+    for library_dir in library_dirs {
+        for suffix in [
+            format!("{qt_directory}/libexec"),
+            format!("{qt_directory}/bin"),
+            qt_directory.clone(),
+        ] {
+            add_qt_tool_dir(&mut directories, &library_dir.join(suffix).to_string_lossy());
+        }
+    }
+
+    // Common distribution prefixes. Qt 6 moved build tools into libexec;
+    // Qt 5 commonly keeps them in its versioned bin directory.
+    for prefix in ["/usr/lib64", "/usr/lib", "/usr/local/lib64", "/usr/local/lib"] {
+        for suffix in [
+            format!("{qt_directory}/libexec"),
+            format!("{qt_directory}/bin"),
+            qt_directory.clone(),
+        ] {
+            add_qt_tool_dir(&mut directories, &Path::new(prefix).join(suffix).to_string_lossy());
+        }
+    }
+    for directory in [
+        PathBuf::from(format!("/usr/{qt_directory}/libexec")),
+        PathBuf::from(format!("/usr/{qt_directory}/bin")),
+    ] {
+        if directory.is_dir() && !directories.contains(&directory) {
+            directories.push(directory);
+        }
+    }
+
+    directories
+}
+
+fn find_qt_tool(
+    name: &str,
+    candidates: &[&str],
+    major: &str,
+    directories: &[PathBuf],
+) -> Option<PathBuf> {
+    if let Ok(value) = env::var(name) {
+        if !value.trim().is_empty() {
+            return Some(value.into());
+        }
+    }
+
+    // Search discovered Qt-specific directories before PATH. A system may
+    // have Qt 5 and Qt 6 installed side-by-side, with an unversioned `moc`
+    // symlink that points to the other version.
+    for directory in directories {
+        for candidate in candidates {
+            let path = directory.join(candidate);
+            if qt_tool_has_version(&path, major) {
+                return Some(path);
+            }
+        }
+    }
+    for candidate in candidates {
+        let path = Path::new(candidate);
+        if qt_tool_has_version(path, major) {
+            return Some(path.to_path_buf());
+        }
+    }
+    None
+}
+
+fn tool(
+    name: &str,
+    candidates: &[&str],
+    major: &str,
+    directories: &[PathBuf],
+) -> PathBuf {
+    find_qt_tool(name, candidates, major, directories).unwrap_or_else(|| {
+        let searched = directories
+            .iter()
+            .map(|directory| directory.display().to_string())
+            .collect::<Vec<_>>()
+            .join(":");
+        panic!(
+            "Required Qt {major} tool not found (set {name} or SSR_QT_TOOLS_DIR; searched PATH and: {searched}; candidates: {})",
+            candidates.join(", ")
+        );
+    })
 }
 fn run(command: &mut Command, description: &str) {
     let status = command.status().unwrap_or_else(|e| panic!("failed to run {description}: {e}"));
@@ -37,7 +215,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SSR_SYSTEM_DIR");
     for key in ["WITH_ALSA", "WITH_PULSEAUDIO", "WITH_JACK", "WITH_PIPEWIRE",
                 "WITH_V4L2", "WITH_OPENGL_RECORDING", "WITH_GLINJECT", "ENABLE_X86_ASM",
-                "ENABLE_FFMPEG_VERSIONS", "ENABLE_JACK_METADATA"] {
+                "ENABLE_FFMPEG_VERSIONS", "ENABLE_JACK_METADATA", "SSR_MOC", "SSR_RCC",
+                "SSR_LRELEASE", "SSR_QT_TOOLS_DIR", "QT_HOST_LIBEXECS", "QT_HOST_BINS"] {
         println!("cargo:rerun-if-env-changed={key}");
     }
 
@@ -50,19 +229,43 @@ fn main() {
     };
     let mut libraries = Vec::new();
     let mut found = std::collections::HashSet::new();
-    for (name, required) in [
-        ("libavformat", true), ("libavcodec", true), ("libavutil", true),
-        ("libswscale", true), (qt, true), ("x11", true), ("xext", true),
-        ("xfixes", true), ("xi", true), ("xinerama", true),
-        ("alsa", enabled("WITH_ALSA", true)),
-        ("libpulse", enabled("WITH_PULSEAUDIO", true)),
-        ("jack", enabled("WITH_JACK", true)),
-        ("libpipewire-0.3", enabled("WITH_PIPEWIRE", true)),
-        ("libspa-0.2", enabled("WITH_PIPEWIRE", true)),
+
+    // These dependencies are always required for the application itself.
+    let mut qt_library_dirs = Vec::new();
+    for name in [
+        "libavformat", "libavcodec", "libavutil", "libswscale", qt,
+        "x11", "xext", "xfixes", "xi", "xinerama",
     ] {
-        if let Some(lib) = probe(name, required) {
-            found.insert(name.to_owned());
-            libraries.push(lib);
+        let lib = probe(name, true).expect("required dependency probe unexpectedly returned no library");
+        if name == qt {
+            qt_library_dirs.extend(lib.link_paths.iter().cloned());
+        }
+        found.insert(name.to_owned());
+        libraries.push(lib);
+    }
+
+    // Audio backends are optional. Unset overrides mean auto-detect; only an
+    // explicit opt-in turns a missing development package into a hard error.
+    for (name, setting) in [
+        ("alsa", "WITH_ALSA"),
+        ("libpulse", "WITH_PULSEAUDIO"),
+        ("jack", "WITH_JACK"),
+        ("libpipewire-0.3", "WITH_PIPEWIRE"),
+        ("libspa-0.2", "WITH_PIPEWIRE"),
+    ] {
+        match feature_override(setting) {
+            Some(false) => continue,
+            Some(true) => {
+                let lib = probe(name, true).expect("required optional dependency probe returned no library");
+                found.insert(name.to_owned());
+                libraries.push(lib);
+            }
+            None => {
+                if let Some(lib) = probe(name, false) {
+                    found.insert(name.to_owned());
+                    libraries.push(lib);
+                }
+            }
         }
     }
     if qt == "Qt5Widgets" {
@@ -94,9 +297,20 @@ fn main() {
     if x86 && target_arch != "x86" && target_arch != "x86_64" {
         panic!("ENABLE_X86_ASM is only supported for x86 and x86_64 targets");
     }
-    let qt_prefix = if qt.starts_with("Qt6") { "Qt6" } else { "Qt5" };
-    let moc = tool("SSR_MOC", &[if qt_prefix == "Qt6" { "moc-qt6" } else { "moc-qt5" }, "moc"]);
-    let rcc = tool("SSR_RCC", &[if qt_prefix == "Qt6" { "rcc-qt6" } else { "rcc-qt5" }, "rcc"]);
+    let qt_major = if qt.starts_with("Qt6") { "6" } else { "5" };
+    let qt_tools = qt_tool_dirs(qt_major, &qt_library_dirs);
+    let moc = tool(
+        "SSR_MOC",
+        &[if qt_major == "6" { "moc-qt6" } else { "moc-qt5" }, if qt_major == "6" { "moc6" } else { "moc5" }, "moc"],
+        qt_major,
+        &qt_tools,
+    );
+    let rcc = tool(
+        "SSR_RCC",
+        &[if qt_major == "6" { "rcc-qt6" } else { "rcc-qt5" }, if qt_major == "6" { "rcc6" } else { "rcc5" }, "rcc"],
+        qt_major,
+        &qt_tools,
+    );
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut generated = Vec::new();
     let mut moc_args = Vec::new();
@@ -158,7 +372,7 @@ fn main() {
     let definitions = vec![
         ("SSR_USE_X86_ASM".to_owned(), if x86 { "1" } else { "0" }.to_owned()),
         ("SSR_USE_FFMPEG_VERSIONS".to_owned(), if enabled("ENABLE_FFMPEG_VERSIONS", true) { "1" } else { "0" }.to_owned()),
-        ("SSR_USE_JACK_METADATA".to_owned(), if enabled("ENABLE_JACK_METADATA", true) { "1" } else { "0" }.to_owned()),
+        ("SSR_USE_JACK_METADATA".to_owned(), if enabled("ENABLE_JACK_METADATA", true) && use_jack { "1" } else { "0" }.to_owned()),
         ("SSR_USE_OPENGL_RECORDING".to_owned(), if enabled("WITH_OPENGL_RECORDING", true) { "1" } else { "0" }.to_owned()),
         ("SSR_USE_V4L2".to_owned(), if enabled("WITH_V4L2", true) { "1" } else { "0" }.to_owned()),
         ("SSR_USE_PIPEWIRE".to_owned(), if use_pipewire { "1" } else { "0" }.to_owned()),
@@ -234,15 +448,20 @@ fn main() {
 
     let translations_dir = out.join("translations");
     fs::create_dir_all(&translations_dir).expect("create translations output directory");
-    let lrelease = [if qt_prefix == "Qt6" { "lrelease-qt6" } else { "lrelease-qt5" }, "lrelease"]
-        .into_iter().find(|candidate| Command::new(*candidate).arg("-version").output().is_ok());
+    let lrelease = find_qt_tool(
+        "SSR_LRELEASE",
+        &[if qt_major == "6" { "lrelease-qt6" } else { "lrelease-qt5" }, if qt_major == "6" { "lrelease6" } else { "lrelease5" }, "lrelease"],
+        qt_major,
+        &qt_tools,
+    );
     if let Some(lrelease) = lrelease {
-        //let lrelease = *lrelease;
         for language in ["ar","bg","cs","de","el","es","fr","gl","he","hu","id","it","ja","ko","lt","nl","pl","pt_BR","ru","sk","sr","sv","uk","zh_CN","zh_TW"] {
             let input = format!("src/translations/simplescreenrecorder_{language}.ts");
             let output = translations_dir.join(format!("simplescreenrecorder_{language}.qm"));
-            run(Command::new(lrelease).arg("-silent").arg(&input).arg("-qm").arg(&output), "Qt translation compiler");
+            run(Command::new(&lrelease).arg("-silent").arg(&input).arg("-qm").arg(&output), "Qt translation compiler");
         }
+    } else {
+        println!("cargo:warning=Qt Linguist lrelease not found; translation catalogs will not be generated");
     }
     println!("cargo:rustc-env=SSR_TRANSLATIONS_DIR={}", translations_dir.display());
 
