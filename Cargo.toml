@@ -6,6 +6,14 @@ build = "build.rs"
 license = "GPL-3.0-or-later"
 description = "Linux screen recorder"
 repository = "https://github.com/vyrovix/ssrw"
+default-run = "simplescreenrecorder"
+
+[workspace]
+members = ["ui"]
+
+[dependencies]
+# GPUI code. A dependency, so `cargo build` and `cargo run` always include it.
+ssr-ui = { path = "ui" }
 
 [build-dependencies]
 cc = "1.2"

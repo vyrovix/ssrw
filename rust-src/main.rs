@@ -6,6 +6,13 @@ unsafe extern "C" {
 }
 
 fn main() {
+    // The About window runs in its own process, separate from the Qt event loop.
+    let mut own_args = std::env::args_os().skip(1);
+    if own_args.next().is_some_and(|arg| arg == "--ssr-about") {
+        ssr_ui::run_about(own_args.map(|arg| arg.to_string_lossy().into_owned()).collect());
+        return;
+    }
+
     let args: Vec<CString> = std::env::args_os()
         .map(|arg| {
             use std::os::unix::ffi::OsStrExt;

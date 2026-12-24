@@ -101,48 +101,19 @@ void PageWelcome::SaveSettings(QSettings* settings) {
 }
 
 void PageWelcome::AboutDialog() {
-	DialogAbout dialog(this);
-	dialog.exec();
-}
-
-DialogAbout::DialogAbout(PageWelcome* parent)
-	: QDialog(parent) {
-
-	setWindowTitle(tr("About SimpleScreenRecorder"));
-
-	QString html_about;
-	{
-		QFile file(":/about.htm");
-		if(file.open(QIODevice::ReadOnly | QIODevice::Text))
-			html_about = file.readAll();
-	}
-
-	html_about.replace("%MOREINFO%", tr("For more information:"));
-	html_about.replace("%SOURCECODE%", tr("The source code of this program can be found at:"));
-	html_about.replace("%USES%", tr("This program uses:"));
-	html_about.replace("%USES_QT%", tr("%1 for the graphical user interface").arg("<a href=\"https://qt-project.org/\">Qt</a>"));
-	html_about.replace("%USES_FFMPEG%", tr("%1 for video/audio encoding").arg("<a href=\"https://ffmpeg.org/\">FFmpeg</a>"));
-	html_about.replace("%USES_PLTHOOK%", tr("%1 for hooking system functions for OpenGL recording").arg("<a href=\"https://github.com/kubo/plthook\">PLTHook</a>"));
-	html_about.replace("%VERSION%", SSR_VERSION);
-	html_about.replace("%VERSIONINFO%", GetVersionInfo().replace("\n", "<br>\n"));
-
-	QTextBrowser *textbrowser = new QTextBrowser(this);
-	textbrowser->setHtml(html_about);
-	textbrowser->setOpenExternalLinks(true);
-	textbrowser->setMinimumSize(700, 500);
-
-	QPushButton *pushbutton_close = new QPushButton("Close", this);
-
-	connect(pushbutton_close, SIGNAL(clicked()), this, SLOT(accept()));
-
-	QVBoxLayout *layout = new QVBoxLayout(this);
-	layout->addWidget(textbrowser);
-	{
-		QHBoxLayout *layout2 = new QHBoxLayout();
-		layout->addLayout(layout2);
-		layout2->addStretch();
-		layout2->addWidget(pushbutton_close);
-		layout2->addStretch();
-	}
-
+	// The dialog itself lives in ui/ (GPUI). Argument order matters.
+	QStringList args;
+	args << "--ssr-about"
+		 << SSR_VERSION
+		 << GetVersionInfo()
+		 << QCoreApplication::translate("DialogAbout", "For more information:")
+		 << QCoreApplication::translate("DialogAbout", "The source code of this program can be found at:")
+		 << QCoreApplication::translate("DialogAbout", "This program uses:")
+		 << QCoreApplication::translate("DialogAbout", "%1 for the graphical user interface").arg("Qt")
+		 << QCoreApplication::translate("DialogAbout", "%1 for video/audio encoding").arg("FFmpeg")
+		 << QCoreApplication::translate("DialogAbout", "%1 for hooking system functions for OpenGL recording").arg("PLTHook")
+		 << QCoreApplication::translate("DialogAbout", "About SimpleScreenRecorder");
+	QString program = QCoreApplication::applicationFilePath();
+	if(!QProcess::startDetached(program, args))
+		QMessageBox::warning(this, "SimpleScreenRecorder", "Could not start " + program);
 }

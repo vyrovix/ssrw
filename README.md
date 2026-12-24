@@ -32,7 +32,7 @@ Build all targets:
 
 Run the application from the repository:
 
-    cargo run --release --bin simplescreenrecorder
+    cargo run --release
 
 The build script auto-detects optional ALSA, PulseAudio, JACK, PipeWire and
 V4L2 development packages. V4L2 requires `libv4l2` (the `libv4l2` pkg-config

@@ -44,13 +44,3 @@ public:
 	inline void SetSkipPage(bool enable) { m_checkbox_skip_page->setChecked(enable); }
 
 };
-
-class DialogAbout : public QDialog {
-	Q_OBJECT
-
-private:
-
-public:
-	DialogAbout(PageWelcome* parent);
-
-};
