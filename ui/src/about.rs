@@ -55,15 +55,16 @@ impl Render for About {
 
         // Some compositors (GNOME on Wayland, for one) draw no title bar for us,
         // which would leave nothing to drag the window by.
-        let title_bar = matches!(window.window_decorations(), Decorations::Client { .. }).then(|| {
-            div()
-                .w_full()
-                .flex()
-                .justify_center()
-                .font_weight(FontWeight::BOLD)
-                .child(text(8))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-        });
+        let title_bar =
+            matches!(window.window_decorations(), Decorations::Client { .. }).then(|| {
+                div()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .font_weight(FontWeight::BOLD)
+                    .child(text(8))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+            });
 
         div()
             .size_full()

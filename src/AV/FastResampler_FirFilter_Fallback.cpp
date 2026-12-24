@@ -20,7 +20,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "FastResampler_FirFilter.hpp"
 
 void FastResampler_FirFilter2_C1_Fallback(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	float sum[4] = {0.0f};
 	for(unsigned int i = 0; i < filter_length / 4; ++i) {
 		float filter_value[4] = {
@@ -40,7 +40,7 @@ void FastResampler_FirFilter2_C1_Fallback(unsigned int channels, unsigned int fi
 }
 
 void FastResampler_FirFilter2_C2_Fallback(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	float sum[4] = {0.0f};
 	for(unsigned int i = 0; i < filter_length / 4; ++i) {
 		float filter_value[4] = {
@@ -65,7 +65,7 @@ void FastResampler_FirFilter2_C2_Fallback(unsigned int channels, unsigned int fi
 }
 
 void FastResampler_FirFilter2_Cn_Fallback(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	for(unsigned int c = 0; c < channels; ++c) {
 		float sum[4] = {0.0f};
 		float *input2 = input + c;

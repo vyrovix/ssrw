@@ -25,7 +25,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include <emmintrin.h> // sse2
 
 void FastResampler_FirFilter2_C1_SSE2(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	__m128 sum = _mm_setzero_ps();
 	__m128 v_frac = _mm_set1_ps(frac);
 	for(unsigned int i = 0; i < filter_length / 4; ++i) {
@@ -42,7 +42,7 @@ void FastResampler_FirFilter2_C1_SSE2(unsigned int channels, unsigned int filter
 }
 
 void FastResampler_FirFilter2_C2_SSE2(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	__m128 sum = _mm_setzero_ps();
 	__m128 v_frac = _mm_set1_ps(frac);
 	for(unsigned int i = 0; i < filter_length / 4; ++i) {
@@ -59,7 +59,7 @@ void FastResampler_FirFilter2_C2_SSE2(unsigned int channels, unsigned int filter
 }
 
 void FastResampler_FirFilter2_Cn_SSE2(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
-	Q_UNUSED(channels);
+	(void) channels;
 	for(unsigned int c = 0; c < channels; ++c) {
 		__m128 sum = _mm_setzero_ps();
 		__m128 v_frac = _mm_set1_ps(frac);

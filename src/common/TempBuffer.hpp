@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 // This is a simple class that allocates temporary buffers efficiently by reusing memory to avoid new memory allocations.
 // It is more efficient than std::vector because it doesn't copy data or initialize it to zero.

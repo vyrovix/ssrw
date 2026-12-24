@@ -18,6 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "NVidia.hpp"
+#include "Global.hpp"
 
 bool NVidiaGetFlipping() {
 	QString program = "nvidia-settings";

@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 template<typename IN, typename OUT> OUT SampleCast(IN x);
 template<> inline int16_t SampleCast<int16_t, int16_t>(int16_t x) { return x; }

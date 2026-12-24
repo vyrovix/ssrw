@@ -9,7 +9,11 @@ fn main() {
     // The About window runs in its own process, separate from the Qt event loop.
     let mut own_args = std::env::args_os().skip(1);
     if own_args.next().is_some_and(|arg| arg == "--ssr-about") {
-        ssr_ui::run_about(own_args.map(|arg| arg.to_string_lossy().into_owned()).collect());
+        ssr_ui::run_about(
+            own_args
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect(),
+        );
         return;
     }
 
@@ -21,10 +25,7 @@ fn main() {
         })
         .collect();
 
-    let mut argv: Vec<*mut c_char> = args
-        .iter()
-        .map(|arg| arg.as_ptr() as *mut c_char)
-        .collect();
+    let mut argv: Vec<*mut c_char> = args.iter().map(|arg| arg.as_ptr() as *mut c_char).collect();
     argv.push(std::ptr::null_mut());
 
     let code = unsafe { ssr_cpp_main((args.len()) as c_int, argv.as_mut_ptr()) };

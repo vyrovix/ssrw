@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 typedef void (*FirFilter2Ptr)(unsigned int, unsigned int, float*, float*, float, float*, float*);
 
