@@ -20,43 +20,12 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "CommandLineOptions.hpp"
 
 #include "Logger.hpp"
+#include "OptionParser.hpp"
 
 CommandLineOptions *CommandLineOptions::s_instance = NULL;
 
 void PrintOptionHelp() {
-	Logger::LogInfo(
-		"Usage: simplescreenrecorder [OPTIONS]\n"
-		"\n"
-		"Options:\n"
-		"  --help                Show this help message.\n"
-		"  --version             Show version information.\n"
-		"  --settingsfile=FILE   Load and save program settings to FILE. If omitted,\n"
-		"                        ~/.ssr/settings.conf is used.\n"
-		"  --logfile[=FILE]      Write log messages to FILE. If FILE is omitted,\n"
-		"                        ~/.ssr/log-DATE_TIME.txt is used.\n"
-		"  --statsfile[=FILE]    Write recording statistics to FILE. If FILE is omitted,\n"
-		"                        /dev/shm/simplescreenrecorder-stats-PID is used. It will\n"
-		"                        be updated continuously and deleted when the recording\n"
-		"                        page is closed.\n"
-		"  --no-redirect-stderr  Don't redirect stderr to the log.\n"
-		"  --no-systray          Don't show the system tray icon.\n"
-		"  --start-hidden        Start the application in hidden form.\n"
-		"  --start-recording     Start the recording immediately.\n"
-		"  --activate-schedule   Activate the recording schedule immediately.\n"
-		"  --syncdiagram         Show synchronization diagram (for debugging).\n"
-		"  --benchmark           Run the internal benchmark.\n"
-		"\n"
-		"Commands accepted through stdin:\n"
-		"  record-start          Start the recording.\n"
-		"  record-pause          Pause the recording.\n"
-		"  record-cancel         Cancel the recording and delete the output file.\n"
-		"  record-save           Finish the recording and save the output file.\n"
-		"  schedule-activate     Activate the recording schedule.\n"
-		"  schedule-deactivate   Deactivate the recording schedule.\n"
-		"  window-show           Show the application window.\n"
-		"  window-hide           Hide the application window.\n"
-		"  quit                  Quit the application.\n"
-	);
+	Logger::LogInfo(OPTION_HELP);
 }
 
 QString DefaultSettingsFile() {
@@ -83,22 +52,6 @@ QString DefaultLogFile() {
 
 QString DefaultStatsFile() {
 	return "/dev/shm/simplescreenrecorder-stats-" + QString::number(QCoreApplication::applicationPid());
-}
-
-void CheckOptionHasValue(const QString &option, const QString &value) {
-	if(value.isNull()) {
-		Logger::LogError("[CommandLineOptions::Parse] " + Logger::tr("Error: Command-line option '%1' requires a value!").arg(option));
-		PrintOptionHelp();
-		throw CommandLineException();
-	}
-}
-
-void CheckOptionHasNoValue(const QString &option, const QString &value) {
-	if(!value.isNull()) {
-		Logger::LogError("[CommandLineOptions::Parse] " + Logger::tr("Error: Command-line option '%1' does not take a value!").arg(option));
-		PrintOptionHelp();
-		throw CommandLineException();
-	}
 }
 
 CommandLineOptions::CommandLineOptions() {
@@ -130,80 +83,47 @@ void CommandLineOptions::Parse() {
 	// read command-line arguments
 	QStringList args = QCoreApplication::arguments();
 	for(int i = 1; i < args.count(); ++i) {
-		QString arg = args[i];
-		if(arg.startsWith("-")) {
+		ParsedOption parsed = ParseOption(args[i].toStdString());
+		QString name = QString::fromStdString(parsed.name);
+		QString value = QString::fromStdString(parsed.value);
 
-			// split into option and value
-			QString option, value;
-			int p = arg.indexOf('=');
-			if(p < 0) {
-				option = arg;
-			} else {
-				option = arg.mid(0, p);
-				value = arg.mid(p + 1);
-				if(value.isNull())
-					value = "";
+		if(parsed.error != OptionError::Ok) {
+			QString message;
+			switch(parsed.error) {
+			case OptionError::UnknownOption:
+				message = Logger::tr("Error: Unknown command-line option '%1'!");
+				break;
+			case OptionError::UnknownArgument:
+				message = Logger::tr("Error: Unknown command-line argument '%1'!");
+				break;
+			case OptionError::NeedsValue:
+				message = Logger::tr("Error: Command-line option '%1' requires a value!");
+				break;
+			case OptionError::TakesNoValue:
+				message = Logger::tr("Error: Command-line option '%1' does not take a value!");
+				break;
+			case OptionError::Ok:
+				break;
 			}
-
-			// handle options
-			if(option == "--help") {
-				CheckOptionHasNoValue(option, value);
-				PrintOptionHelp();
-				m_gui = false;
-			} else if(option == "--version") {
-				CheckOptionHasNoValue(option, value);
-				Logger::LogInfo(GetVersionInfo());
-				m_gui = false;
-			} else if(option == "--settingsfile") {
-				CheckOptionHasValue(option, value);
-				m_settings_file = value;
-			} else if(option == "--logfile") {
-				if(value.isNull()) {
-					m_log_file = DefaultLogFile();
-				} else {
-					m_log_file = value;
-				}
-			} else if(option == "--statsfile") {
-				if(value.isNull()) {
-					m_stats_file = DefaultStatsFile();
-				} else {
-					m_stats_file = value;
-				}
-			} else if(option == "--no-redirect-stderr") {
-				CheckOptionHasNoValue(option, value);
-				m_redirect_stderr = false;
-			} else if(option == "--no-systray") {
-				CheckOptionHasNoValue(option, value);
-				m_systray = false;
-			} else if(option == "--start-hidden") {
-				CheckOptionHasNoValue(option, value);
-				m_start_hidden = true;
-			} else if(option == "--start-recording") {
-				CheckOptionHasNoValue(option, value);
-				m_start_recording = true;
-			} else if(option == "--activate-schedule") {
-				CheckOptionHasNoValue(option, value);
-				m_activate_schedule = true;
-			} else if(option == "--syncdiagram") {
-				CheckOptionHasNoValue(option, value);
-				m_sync_diagram = true;
-			} else if(option == "--benchmark") {
-				CheckOptionHasNoValue(option, value);
-				m_benchmark = true;
-				m_gui = false;
-			} else {
-				Logger::LogError("[CommandLineOptions::Parse] " + Logger::tr("Error: Unknown command-line option '%1'!").arg(option));
-				PrintOptionHelp();
-				throw CommandLineException();
-			}
-
-		} else {
-
-			// handle other arguments
-			Logger::LogError("[CommandLineOptions::Parse] " + Logger::tr("Error: Unknown command-line argument '%1'!").arg(arg));
+			Logger::LogError("[CommandLineOptions::Parse] " + message.arg(name));
 			PrintOptionHelp();
 			throw CommandLineException();
+		}
 
+		switch(parsed.id) {
+		case OptionId::Help: PrintOptionHelp(); m_gui = false; break;
+		case OptionId::Version: Logger::LogInfo(GetVersionInfo()); m_gui = false; break;
+		case OptionId::SettingsFile: m_settings_file = value; break;
+		case OptionId::LogFile: m_log_file = parsed.has_value? value : DefaultLogFile(); break;
+		case OptionId::StatsFile: m_stats_file = parsed.has_value? value : DefaultStatsFile(); break;
+		case OptionId::NoRedirectStderr: m_redirect_stderr = false; break;
+		case OptionId::NoSysTray: m_systray = false; break;
+		case OptionId::StartHidden: m_start_hidden = true; break;
+		case OptionId::StartRecording: m_start_recording = true; break;
+		case OptionId::ActivateSchedule: m_activate_schedule = true; break;
+		case OptionId::SyncDiagram: m_sync_diagram = true; break;
+		case OptionId::Benchmark: m_benchmark = true; m_gui = false; break;
+		case OptionId::Unknown: break;
 		}
 	}
 

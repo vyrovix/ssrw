@@ -19,6 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 #include "Global.hpp"
+#include "LogWriter.hpp"
 
 class Logger : public QObject {
 	Q_OBJECT
@@ -32,11 +33,7 @@ public:
 	};
 
 private:
-	std::mutex m_mutex;
-	QFile m_log_file;
-
-	std::thread m_capture_thread;
-	int m_capture_pipe[2], m_shutdown_pipe[2], m_original_stderr;
+	LogWriter m_writer;
 
 	static Logger *s_instance;
 
@@ -56,9 +53,6 @@ public:
 
 signals:
 	void NewLine(Logger::enum_type type, QString str);
-
-private:
-	void CaptureThread();
 
 };
 
