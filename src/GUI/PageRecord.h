@@ -45,6 +45,9 @@ class V4L2Input;
 #if SSR_USE_PIPEWIRE
 class PipeWireInput;
 #endif
+#if SSR_USE_WAYLAND
+class WaylandInput;
+#endif
 #if SSR_USE_ALSA
 class ALSAInput;
 #endif
@@ -117,6 +120,9 @@ private:
 #endif
 #if SSR_USE_PIPEWIRE
 	std::unique_ptr<PipeWireInput> m_pipewire_input;
+#endif
+#if SSR_USE_WAYLAND
+	std::unique_ptr<WaylandInput> m_wayland_input;
 #endif
 #if SSR_USE_ALSA
 	std::unique_ptr<ALSAInput> m_alsa_input;

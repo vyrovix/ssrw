@@ -213,7 +213,7 @@ fn main() {
     println!("cargo:rerun-if-changed=data/resources/resources.qrc");
     println!("cargo:rerun-if-changed=data/resources");
     println!("cargo:rerun-if-env-changed=SSR_SYSTEM_DIR");
-    for key in ["WITH_ALSA", "WITH_PULSEAUDIO", "WITH_JACK", "WITH_PIPEWIRE",
+    for key in ["WITH_ALSA", "WITH_PULSEAUDIO", "WITH_JACK", "WITH_PIPEWIRE", "WITH_WAYLAND",
                 "WITH_V4L2", "WITH_OPENGL_RECORDING", "WITH_GLINJECT", "ENABLE_X86_ASM",
                 "ENABLE_FFMPEG_VERSIONS", "ENABLE_JACK_METADATA", "SSR_MOC", "SSR_RCC",
                 "SSR_LRELEASE", "SSR_QT_TOOLS_DIR", "QT_HOST_LIBEXECS", "QT_HOST_BINS"] {
@@ -281,11 +281,34 @@ fn main() {
     let use_pipewire = enabled("WITH_PIPEWIRE", true)
         && found.contains("libpipewire-0.3") && found.contains("libspa-0.2");
     let use_v4l2 = enabled("WITH_V4L2", true) && found.contains("libv4l2");
+
+    // Wayland screen capture uses the XDG Desktop Portal over Qt D-Bus and
+    // receives frames over the restricted PipeWire remote provided by the
+    // ScreenCast portal. Keep it optional and only enable it when both
+    // PipeWire and the matching Qt D-Bus module are available.
+    let qt_dbus = if qt == "Qt6Widgets" { "Qt6DBus" } else { "Qt5DBus" };
+    let wayland_requested = enabled("WITH_WAYLAND", true);
+    let qt_dbus_lib = if wayland_requested && use_pipewire {
+        probe(qt_dbus, feature_override("WITH_WAYLAND") == Some(true))
+    } else {
+        None
+    };
+    let use_wayland = wayland_requested && use_pipewire && qt_dbus_lib.is_some();
+    if let Some(lib) = qt_dbus_lib {
+        libraries.push(lib);
+    }
+    if feature_override("WITH_WAYLAND") == Some(true) && !use_wayland {
+        panic!("WITH_WAYLAND=1 requires PipeWire support and the matching {qt_dbus} development package");
+    }
+    if wayland_requested && use_pipewire && !use_wayland {
+        println!("cargo:warning={qt_dbus} development files not found; Wayland screen capture support disabled");
+    }
     for (requested, available, name) in [
         (enabled("WITH_ALSA", true), use_alsa, "ALSA"),
         (enabled("WITH_PULSEAUDIO", true), use_pulse, "PulseAudio"),
         (enabled("WITH_JACK", true), use_jack, "JACK"),
         (enabled("WITH_PIPEWIRE", true), use_pipewire, "PipeWire"),
+        (enabled("WITH_WAYLAND", true), use_wayland, "Wayland/XDG Desktop Portal"),
         (enabled("WITH_V4L2", true), use_v4l2, "V4L2/libv4l2"),
     ] {
         if requested && !available { println!("cargo:warning={name} development files not found; support disabled"); }
@@ -339,6 +362,7 @@ fn main() {
         ("SSR_USE_OPENGL_RECORDING", enabled("WITH_OPENGL_RECORDING", true)),
         ("SSR_USE_V4L2", use_v4l2),
         ("SSR_USE_PIPEWIRE", use_pipewire),
+        ("SSR_USE_WAYLAND", use_wayland),
         ("SSR_USE_ALSA", use_alsa),
         ("SSR_USE_PULSEAUDIO", use_pulse),
         ("SSR_USE_JACK", use_jack),
@@ -382,6 +406,7 @@ fn main() {
         ("SSR_USE_OPENGL_RECORDING".to_owned(), if enabled("WITH_OPENGL_RECORDING", true) { "1" } else { "0" }.to_owned()),
         ("SSR_USE_V4L2".to_owned(), if use_v4l2 { "1" } else { "0" }.to_owned()),
         ("SSR_USE_PIPEWIRE".to_owned(), if use_pipewire { "1" } else { "0" }.to_owned()),
+        ("SSR_USE_WAYLAND".to_owned(), if use_wayland { "1" } else { "0" }.to_owned()),
         ("SSR_USE_ALSA".to_owned(), if use_alsa { "1" } else { "0" }.to_owned()),
         ("SSR_USE_PULSEAUDIO".to_owned(), if use_pulse { "1" } else { "0" }.to_owned()),
         ("SSR_USE_JACK".to_owned(), if use_jack { "1" } else { "0" }.to_owned()),

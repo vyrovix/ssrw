@@ -44,6 +44,9 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #if SSR_USE_PIPEWIRE
 #include "PipeWireInput.h"
 #endif
+#if SSR_USE_WAYLAND
+#include "WaylandInput.h"
+#endif
 #if SSR_USE_ALSA
 #include "ALSAInput.h"
 #endif
@@ -825,6 +828,11 @@ void PageRecord::StartOutput() {
 			if(m_x11_input != NULL)
 				m_x11_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 
+#if SSR_USE_WAYLAND
+			if(m_wayland_input != NULL)
+				m_wayland_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
+#endif
+
 #if SSR_USE_OPENGL_RECORDING
 			// for OpenGL recording, detect the video size
 			if(m_video_backend == PageInput::VIDEO_BACKEND_GLINJECT && !m_video_scaling) {
@@ -973,6 +981,12 @@ void PageRecord::StartInput() {
 			m_pipewire_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 		}
 #endif
+#if SSR_USE_WAYLAND
+		if(m_video_backend == PageInput::VIDEO_BACKEND_WAYLAND) {
+			m_wayland_input.reset(new WaylandInput(m_video_frame_rate, m_video_record_cursor));
+			m_wayland_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
+		}
+#endif
 
 		// start the audio input
 		if(m_audio_enabled) {
@@ -1004,6 +1018,9 @@ void PageRecord::StartInput() {
 #if SSR_USE_PIPEWIRE
 		m_pipewire_input.reset();
 #endif
+#if SSR_USE_WAYLAND
+		m_wayland_input.reset();
+#endif
 #if SSR_USE_ALSA
 		m_alsa_input.reset();
 #endif
@@ -1034,6 +1051,9 @@ void PageRecord::StopInput() {
 #endif
 #if SSR_USE_PIPEWIRE
 	m_pipewire_input.reset();
+#endif
+#if SSR_USE_WAYLAND
+	m_wayland_input.reset();
 #endif
 #if SSR_USE_ALSA
 	m_alsa_input.reset();
@@ -1104,6 +1124,10 @@ void PageRecord::UpdateInput() {
 #if SSR_USE_PIPEWIRE
 	if(m_video_backend == PageInput::VIDEO_BACKEND_PIPEWIRE)
 		video_source = m_pipewire_input.get();
+#endif
+#if SSR_USE_WAYLAND
+	if(m_video_backend == PageInput::VIDEO_BACKEND_WAYLAND)
+		video_source = m_wayland_input.get();
 #endif
 	if(m_audio_enabled) {
 #if SSR_USE_ALSA
@@ -1511,6 +1535,10 @@ void PageRecord::OnUpdateInformation() {
 		if(m_pipewire_input != NULL)
 			fps_in = m_pipewire_input->GetFPS();
 #endif
+#if SSR_USE_WAYLAND
+		if(m_wayland_input != NULL)
+			fps_in = m_wayland_input->GetFPS();
+#endif
 
 		if(m_output_manager != NULL) {
 			total_time = (m_output_manager->GetSynchronizer() == NULL)? 0 : m_output_manager->GetSynchronizer()->GetTotalTime();
@@ -1533,6 +1561,11 @@ void PageRecord::OnUpdateInformation() {
 		// for OpenGL recording, update the video size
 		if(m_gl_inject_input != NULL)
 			m_gl_inject_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
+#endif
+
+#if SSR_USE_WAYLAND
+		if(m_wayland_input != NULL)
+			m_wayland_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 #endif
 
 		m_label_info_total_time->setText(ReadableTime(total_time));

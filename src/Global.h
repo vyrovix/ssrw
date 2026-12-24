@@ -210,6 +210,11 @@ extern "C" {
 #error SSR_USE_V4L2 should be defined!
 #endif
 
+// Whether Wayland screen capture through the XDG Desktop Portal is enabled.
+#ifndef SSR_USE_WAYLAND
+#error SSR_USE_WAYLAND should be defined!
+#endif
+
 // Whether ALSA should be used.
 #ifndef SSR_USE_ALSA
 #error SSR_USE_ALSA should be defined!
@@ -394,6 +399,14 @@ class PipeWireException : public std::exception {
 public:
 	inline virtual const char* what() const throw() override {
 		return "PipeWireException";
+	}
+};
+#endif
+#if SSR_USE_WAYLAND
+class WaylandException : public std::exception {
+public:
+	inline virtual const char* what() const throw() override {
+		return "WaylandException";
 	}
 };
 #endif

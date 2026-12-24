@@ -30,6 +30,8 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include <spa/param/props.h>
 #include <spa/debug/types.h>
 
+#include <condition_variable>
+
 class PipeWireInput : public VideoSource {
 
 private:
@@ -56,16 +58,38 @@ private:
 	spa_hook m_stream_listener;
 	std::vector<PipeWireBuffer> m_pw_buffers;
 
+	// The XDG portal supplies a restricted PipeWire socket. In that mode we
+	// create the context/core explicitly instead of using pw_stream_new_simple.
+	bool m_use_remote;
+	int m_remote_fd;
+	uint32_t m_target_node_id;
+	uint64_t m_target_serial;
+	pw_context *m_context;
+	pw_core *m_core;
+	bool m_pipewire_initialized;
+
+	std::mutex m_format_mutex;
+	std::condition_variable m_format_condition;
+
 	std::thread m_thread;
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
 	PipeWireInput(const QString& node_id, unsigned int width, unsigned int height, unsigned int frame_rate);
+	PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t target_serial,
+				  unsigned int width, unsigned int height, unsigned int frame_rate);
 	~PipeWireInput();
 
 	// Reads the current size of the stream.
 	// This function is thread-safe.
 	void GetCurrentSize(unsigned int* width, unsigned int* height);
+
+	// Waits until PipeWire has selected a concrete video format. This is used
+	// by the portal backend so recording never starts with placeholder dimensions.
+	bool WaitForFormat(unsigned int timeout_ms);
+
+	// Stops the stream and releases PipeWire resources. Safe to call more than once.
+	void StopCapture();
 
 	// Returns the total number of captured frames.
 	// This function is thread-safe.

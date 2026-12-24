@@ -38,6 +38,9 @@ ENUMSTRINGS(PageInput::enum_video_backend) = {
 #if SSR_USE_PIPEWIRE
 	{PageInput::VIDEO_BACKEND_PIPEWIRE, "pipewire"},
 #endif
+#if SSR_USE_WAYLAND
+	{PageInput::VIDEO_BACKEND_WAYLAND, "wayland"},
+#endif
 };
 
 ENUMSTRINGS(PageInput::enum_video_x11_area) = {
@@ -303,6 +306,9 @@ PageInput::PageInput(MainWindow* main_window)
 #endif
 #if SSR_USE_PIPEWIRE
 			m_combobox_video_backend->addItem("PipeWire");
+#endif
+#if SSR_USE_WAYLAND
+			m_combobox_video_backend->addItem("Wayland");
 #endif
 			m_combobox_video_backend->setToolTip(tr("The video backend that will be used for recording."));
 			m_buttongroup_video_x11_area = new QButtonGroup(groupbox_video);
@@ -1143,9 +1149,17 @@ void PageInput::OnUpdateVideoAreaFields() {
 #endif
 	});
 #if SSR_USE_OPENGL_RECORDING
-	GroupEnabled({m_checkbox_record_cursor}, (backend == VIDEO_BACKEND_X11 || backend == VIDEO_BACKEND_GLINJECT));
+	GroupEnabled({m_checkbox_record_cursor}, (backend == VIDEO_BACKEND_X11 || backend == VIDEO_BACKEND_GLINJECT
+#if SSR_USE_WAYLAND
+												  || backend == VIDEO_BACKEND_WAYLAND
+#endif
+												  ));
 #else
-	GroupEnabled({m_checkbox_record_cursor}, (backend == VIDEO_BACKEND_X11));
+	GroupEnabled({m_checkbox_record_cursor}, (backend == VIDEO_BACKEND_X11
+#if SSR_USE_WAYLAND
+												  || backend == VIDEO_BACKEND_WAYLAND
+#endif
+												  ));
 #endif
 	if(GetVideoBackend() == VIDEO_BACKEND_X11) {
 		switch(GetVideoX11Area()) {

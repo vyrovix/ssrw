@@ -29,6 +29,8 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include <spa/pod/builder.h>
 #include <spa/utils/result.h>
 
+#include <chrono>
+
 PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigned int height, unsigned int frame_rate) {
 
 	m_node_id = node_id;
@@ -38,6 +40,13 @@ PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigne
 	m_pixel_format = AV_PIX_FMT_NONE;
 	m_colorspace = SWS_CS_DEFAULT;
 	m_buffers = 4;
+	m_use_remote = false;
+	m_remote_fd = -1;
+	m_target_node_id = PW_ID_ANY;
+	m_target_serial = 0;
+	m_context = nullptr;
+	m_core = nullptr;
+	m_pipewire_initialized = false;
 
 	m_loop = nullptr;
 	m_stream = nullptr;
@@ -64,8 +73,63 @@ PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigne
 
 }
 
-PipeWireInput::~PipeWireInput() {
+PipeWireInput::PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t target_serial,
+							 unsigned int width, unsigned int height, unsigned int frame_rate) {
 
+	m_node_id.clear();
+	m_width = width;
+	m_height = height;
+	m_frame_rate = frame_rate;
+	m_pixel_format = AV_PIX_FMT_NONE;
+	m_colorspace = SWS_CS_DEFAULT;
+	m_buffers = 4;
+	m_use_remote = true;
+	m_remote_fd = (remote_fd >= 0)? dup(remote_fd) : -1;
+	m_target_node_id = target_node_id;
+	m_target_serial = target_serial;
+	m_context = nullptr;
+	m_core = nullptr;
+	m_pipewire_initialized = false;
+
+	m_loop = nullptr;
+	m_stream = nullptr;
+
+	if(m_remote_fd < 0) {
+		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Invalid PipeWire remote file descriptor!"));
+		throw PipeWireException();
+	}
+	if(m_width == 0 || m_height == 0) {
+		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is zero!"));
+		Free();
+		throw PipeWireException();
+	}
+	if(m_width > SSR_MAX_IMAGE_SIZE || m_height > SSR_MAX_IMAGE_SIZE) {
+		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Free();
+		throw PipeWireException();
+	}
+	if(m_width % 2 != 0 || m_height % 2 != 0) {
+		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is not an even number!"));
+		Free();
+		throw PipeWireException();
+	}
+
+	try {
+		Init();
+	} catch(...) {
+		Free();
+		throw;
+	}
+
+}
+
+PipeWireInput::~PipeWireInput() {
+	StopCapture();
+
+}
+
+
+void PipeWireInput::StopCapture() {
 	// tell the thread to stop
 	if(m_thread.joinable()) {
 		Logger::LogInfo("[PipeWireInput::~PipeWireInput] " + Logger::tr("Stopping input thread ..."));
@@ -75,12 +139,19 @@ PipeWireInput::~PipeWireInput() {
 
 	// free everything
 	Free();
-
 }
 
 void PipeWireInput::GetCurrentSize(unsigned int *width, unsigned int *height) {
+	std::lock_guard<std::mutex> lock(m_format_mutex);
 	*width = m_width;
 	*height = m_height;
+}
+
+bool PipeWireInput::WaitForFormat(unsigned int timeout_ms) {
+	std::unique_lock<std::mutex> lock(m_format_mutex);
+	return m_format_condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [this]() {
+		return m_pixel_format != AV_PIX_FMT_NONE;
+	});
 }
 
 double PipeWireInput::GetFPS() {
@@ -99,6 +170,7 @@ double PipeWireInput::GetFPS() {
 void PipeWireInput::Init() {
 
 	pw_init(nullptr, nullptr);
+	m_pipewire_initialized = true;
 
 	m_loop = pw_main_loop_new(nullptr);
 	if(!m_loop) {
@@ -111,15 +183,43 @@ void PipeWireInput::Init() {
 	m_stream_events.process = &PipeWireInput::OnProcess;
 	m_stream_events.param_changed = &PipeWireInput::OnParamChange;
 
-	m_stream = pw_stream_new_simple(
-		pw_main_loop_get_loop(m_loop),
-		"SimpleScreenRecorder",
-		pw_properties_new(
+	if(m_use_remote) {
+		m_context = pw_context_new(pw_main_loop_get_loop(m_loop), nullptr, 0);
+		if(!m_context) {
+			Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to create PipeWire context!"));
+			throw PipeWireException();
+		}
+
+		int remote_fd = m_remote_fd;
+		m_remote_fd = -1;
+		m_core = pw_context_connect_fd(m_context, remote_fd, nullptr, 0);
+		if(!m_core) {
+			Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to connect to the portal PipeWire remote!"));
+			throw PipeWireException();
+		}
+
+		pw_properties *properties = pw_properties_new(
 			PW_KEY_MEDIA_TYPE, "Video",
 			PW_KEY_MEDIA_CATEGORY, "Capture",
-			nullptr), // TODO memory leak?
-		&m_stream_events,
-		this);
+			nullptr);
+		if(m_target_serial != 0) {
+			const QByteArray target = QByteArray::number((qulonglong) m_target_serial);
+			pw_properties_set(properties, PW_KEY_TARGET_OBJECT, target.constData());
+		}
+		m_stream = pw_stream_new(m_core, "SimpleScreenRecorder Wayland", properties);
+		if(m_stream)
+			pw_stream_add_listener(m_stream, &m_stream_listener, &m_stream_events, this);
+	} else {
+		m_stream = pw_stream_new_simple(
+			pw_main_loop_get_loop(m_loop),
+			"SimpleScreenRecorder",
+			pw_properties_new(
+				PW_KEY_MEDIA_TYPE, "Video",
+				PW_KEY_MEDIA_CATEGORY, "Capture",
+				nullptr),
+			&m_stream_events,
+			this);
+	}
 
 	if(!m_stream) {
 		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to create stream!"));
@@ -159,9 +259,11 @@ void PipeWireInput::Init() {
 		SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&temp_size, &temp_size_min, &temp_size_max),
 		SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&temp_framerate, &temp_framerate_min, &temp_framerate_max));
 
+	uint32_t target_id = (m_use_remote && m_target_serial != 0)? PW_ID_ANY :
+						 (m_use_remote? m_target_node_id : pw_properties_parse_int(m_node_id.toUtf8().constData()));
 	int res = pw_stream_connect(m_stream,
 		PW_DIRECTION_INPUT,
-		pw_properties_parse_int(m_node_id.toUtf8().constData()),
+		target_id,
 		(pw_stream_flags) (PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS),
 		params, 1);
 	if(res != 0) {
@@ -187,11 +289,29 @@ void PipeWireInput::Free() {
 		pw_stream_destroy(m_stream);
 		m_stream = nullptr;
 	}
+	if(m_core) {
+		pw_core_disconnect(m_core);
+		m_core = nullptr;
+	}
+	if(m_context) {
+		pw_context_destroy(m_context);
+		m_context = nullptr;
+	}
 	if(m_loop) {
 		pw_main_loop_destroy(m_loop);
 		m_loop = nullptr;
 	}
-	pw_deinit();
+	if(m_remote_fd >= 0) {
+		close(m_remote_fd);
+		m_remote_fd = -1;
+	}
+	// The original direct-node PipeWire backend keeps PipeWire initialized for
+	// compatibility with its existing process-wide lifecycle. The portal path
+	// owns a separate remote context and can release its initialization here.
+	if(m_pipewire_initialized && m_use_remote) {
+		pw_deinit();
+		m_pipewire_initialized = false;
+	}
 }
 
 void PipeWireInput::InputThread() {
@@ -232,8 +352,10 @@ void PipeWireInput::OnProcess(void *userdata) {
 	}
 
 	buf = b->buffer;
-	if(buf->datas[0].data == nullptr)
+	if(buf->n_datas == 0 || buf->datas[0].data == nullptr) {
+		pw_stream_queue_buffer(input->m_stream, b);
 		return;
+	}
 
 	int64_t timestamp = hrt_time_micro();
 	++input->m_frame_counter;
@@ -280,22 +402,28 @@ void PipeWireInput::OnParamChange(void *userdata, uint32_t id, const struct spa_
 		return;
 	}
 
-	input->m_width = info.info.raw.size.width;
-	input->m_height = info.info.raw.size.height;
+	AVPixelFormat pixel_format = AV_PIX_FMT_NONE;
 	switch(info.info.raw.format) {
-		case SPA_VIDEO_FORMAT_BGRx: input->m_pixel_format = AV_PIX_FMT_BGRA; break;
-		case SPA_VIDEO_FORMAT_RGBx: input->m_pixel_format = AV_PIX_FMT_RGBA; break;
-		case SPA_VIDEO_FORMAT_BGRA: input->m_pixel_format = AV_PIX_FMT_BGRA; break;
-		case SPA_VIDEO_FORMAT_RGBA: input->m_pixel_format = AV_PIX_FMT_RGBA; break;
-		case SPA_VIDEO_FORMAT_BGR: input->m_pixel_format = AV_PIX_FMT_BGR24; break;
-		case SPA_VIDEO_FORMAT_RGB: input->m_pixel_format = AV_PIX_FMT_RGB24; break;
-		case SPA_VIDEO_FORMAT_Y444: input->m_pixel_format = AV_PIX_FMT_YUV444P; break;
-		case SPA_VIDEO_FORMAT_Y42B: input->m_pixel_format = AV_PIX_FMT_YUV422P; break;
-		case SPA_VIDEO_FORMAT_I420: input->m_pixel_format = AV_PIX_FMT_YUV420P; break;
-		case SPA_VIDEO_FORMAT_YUY2: input->m_pixel_format = AV_PIX_FMT_YUYV422; break;
-		case SPA_VIDEO_FORMAT_NV12: input->m_pixel_format = AV_PIX_FMT_NV12; break;
+		case SPA_VIDEO_FORMAT_BGRx: pixel_format = AV_PIX_FMT_BGRA; break;
+		case SPA_VIDEO_FORMAT_RGBx: pixel_format = AV_PIX_FMT_RGBA; break;
+		case SPA_VIDEO_FORMAT_BGRA: pixel_format = AV_PIX_FMT_BGRA; break;
+		case SPA_VIDEO_FORMAT_RGBA: pixel_format = AV_PIX_FMT_RGBA; break;
+		case SPA_VIDEO_FORMAT_BGR: pixel_format = AV_PIX_FMT_BGR24; break;
+		case SPA_VIDEO_FORMAT_RGB: pixel_format = AV_PIX_FMT_RGB24; break;
+		case SPA_VIDEO_FORMAT_Y444: pixel_format = AV_PIX_FMT_YUV444P; break;
+		case SPA_VIDEO_FORMAT_Y42B: pixel_format = AV_PIX_FMT_YUV422P; break;
+		case SPA_VIDEO_FORMAT_I420: pixel_format = AV_PIX_FMT_YUV420P; break;
+		case SPA_VIDEO_FORMAT_YUY2: pixel_format = AV_PIX_FMT_YUYV422; break;
+		case SPA_VIDEO_FORMAT_NV12: pixel_format = AV_PIX_FMT_NV12; break;
 		default: Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Unknown pixel format!"));
 	}
+	{
+		std::lock_guard<std::mutex> lock(input->m_format_mutex);
+		input->m_width = info.info.raw.size.width;
+		input->m_height = info.info.raw.size.height;
+		input->m_pixel_format = pixel_format;
+	}
+	input->m_format_condition.notify_all();
 
 	Logger::LogInfo("[PipeWireInput::OnParamChange] " + Logger::tr("Video format: %1x%2 %3")
 		.arg(info.info.raw.size.width)

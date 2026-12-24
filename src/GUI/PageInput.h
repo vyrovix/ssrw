@@ -115,6 +115,9 @@ public:
 #if SSR_USE_PIPEWIRE
 		VIDEO_BACKEND_PIPEWIRE,
 #endif
+#if SSR_USE_WAYLAND
+		VIDEO_BACKEND_WAYLAND,
+#endif
 		VIDEO_BACKEND_COUNT // must be last
 	};
 	enum enum_video_x11_area {
