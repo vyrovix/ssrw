@@ -1,12 +1,17 @@
+mod man_pages;
+
 use std::{env, fs, io::{self, Write}, path::{Path, PathBuf}, process::Command};
 
 fn fail(error: impl std::fmt::Display) -> ! { eprintln!("ssr-maintenance: {error}"); std::process::exit(1); }
 fn copy_file(source: &Path, destination: &Path, mode: u32) -> io::Result<()> {
     if let Some(parent) = destination.parent() { fs::create_dir_all(parent)?; }
     fs::copy(source, destination)?;
+    set_mode(destination, mode)
+}
+fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)] {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(destination, fs::Permissions::from_mode(mode))?;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
     }
     Ok(())
 }
@@ -86,10 +91,10 @@ fn main() {
             }
             let man = datadir.join("man/man1");
             fs::create_dir_all(&man).unwrap_or_else(|e| fail(e));
-            for entry in fs::read_dir(source_root.join("data/man")).unwrap_or_else(|e| fail(e)) {
-                let source = entry.unwrap().path();
-                let target = man.join(source.file_name().unwrap());
-                copy_file(&source, &target, 0o644).unwrap_or_else(|e| fail(e));
+            for page in man_pages::PAGES {
+                let target = man.join(page.file_name());
+                fs::write(&target, page.render()).unwrap_or_else(|e| fail(e));
+                set_mode(&target, 0o644).unwrap_or_else(|e| fail(e));
                 installed.push(target);
             }
             fs::create_dir_all(manifest.parent().unwrap()).unwrap_or_else(|e| fail(e));

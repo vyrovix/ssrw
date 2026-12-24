@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "NVidia.h"
+#include "NVidia.hpp"
 
 bool NVidiaGetFlipping() {
 	QString program = "nvidia-settings";

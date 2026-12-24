@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "SyncDiagram.h"
+#include "SyncDiagram.hpp"
 
-#include "MainWindow.h"
+#include "MainWindow.hpp"
 
 constexpr int SyncDiagram::CHANNEL_HEIGHT, SyncDiagram::CHANNEL_SPACING, SyncDiagram::MARGIN_RIGHT;
 constexpr double SyncDiagram::PIXELS_PER_SECOND;

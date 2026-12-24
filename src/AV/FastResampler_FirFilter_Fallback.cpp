@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "FastResampler_FirFilter.h"
+#include "FastResampler_FirFilter.hpp"
 
 void FastResampler_FirFilter2_C1_Fallback(unsigned int channels, unsigned int filter_length, float* coef1, float* coef2, float frac, float* input, float* output) {
 	Q_UNUSED(channels);

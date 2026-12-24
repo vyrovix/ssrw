@@ -17,11 +17,11 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "BaseEncoder.h"
+#include "BaseEncoder.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Muxer.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Muxer.hpp"
 
 int ParseCodecOptionInt(const QString& key, const QString& value, int min, int max, int multiply) {
 	bool parsed;

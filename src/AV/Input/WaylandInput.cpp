@@ -17,11 +17,11 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "WaylandInput.h"
+#include "WaylandInput.hpp"
 
 #if SSR_USE_WAYLAND
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 #include <QDBusArgument>
 #include <QDBusError>

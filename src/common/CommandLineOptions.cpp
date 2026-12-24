@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "CommandLineOptions.h"
+#include "CommandLineOptions.hpp"
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 CommandLineOptions *CommandLineOptions::s_instance = NULL;
 

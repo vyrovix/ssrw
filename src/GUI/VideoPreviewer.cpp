@@ -17,10 +17,10 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "VideoPreviewer.h"
+#include "VideoPreviewer.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
 
 QSize CalculateScaledSize(QSize in, QSize out) {
 	assert(in.width() > 0 && in.height() > 0);

@@ -17,10 +17,10 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "FastScaler_Scale.h"
+#include "FastScaler_Scale.hpp"
 
-#include "FastScaler_Scale_Generic.h"
-#include "TempBuffer.h"
+#include "FastScaler_Scale_Generic.hpp"
+#include "TempBuffer.hpp"
 
 #if SSR_USE_X86_ASM
 

@@ -61,7 +61,7 @@
 #endif
 #include <elf.h>
 #include <link.h>
-#include "plthook.h"
+#include "plthook.hpp"
 
 #if defined __UCLIBC__ && !defined RTLD_NOLOAD
 #define RTLD_NOLOAD 0

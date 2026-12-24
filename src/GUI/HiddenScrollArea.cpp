@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "HiddenScrollArea.h"
+#include "HiddenScrollArea.hpp"
 
 HiddenScrollArea::HiddenScrollArea(QWidget* parent) : QScrollArea(parent) {
 	setWidgetResizable(true);

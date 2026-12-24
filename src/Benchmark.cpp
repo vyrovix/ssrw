@@ -17,14 +17,14 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Benchmark.h"
+#include "Benchmark.hpp"
 
-#include "AVWrapper.h"
-#include "CPUFeatures.h"
-#include "FastScaler_Convert.h"
-#include "FastScaler_Scale.h"
-#include "Logger.h"
-#include "TempBuffer.h"
+#include "AVWrapper.hpp"
+#include "CPUFeatures.hpp"
+#include "FastScaler_Convert.hpp"
+#include "FastScaler_Scale.hpp"
+#include "Logger.hpp"
+#include "TempBuffer.hpp"
 
 #include <random>
 

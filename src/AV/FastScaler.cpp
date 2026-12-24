@@ -17,15 +17,15 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "FastScaler.h"
+#include "FastScaler.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "CPUFeatures.h"
-#include "TempBuffer.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "CPUFeatures.hpp"
+#include "TempBuffer.hpp"
 
-#include "FastScaler_Convert.h"
-#include "FastScaler_Scale.h"
+#include "FastScaler_Convert.hpp"
+#include "FastScaler_Scale.hpp"
 
 FastScaler::FastScaler() {
 

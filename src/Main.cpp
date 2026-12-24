@@ -17,16 +17,16 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Global.h"
+#include "Global.hpp"
 
-#include "Benchmark.h"
-#include "CommandLineOptions.h"
-#include "CPUFeatures.h"
-#include "HotkeyListener.h"
-#include "Icons.h"
-#include "Logger.h"
-#include "MainWindow.h"
-#include "ScreenScaling.h"
+#include "Benchmark.hpp"
+#include "CommandLineOptions.hpp"
+#include "CPUFeatures.hpp"
+#include "HotkeyListener.hpp"
+#include "Icons.hpp"
+#include "Logger.hpp"
+#include "MainWindow.hpp"
+#include "ScreenScaling.hpp"
 
 extern "C" int ssr_cpp_main(int argc, char* argv[]) {
 

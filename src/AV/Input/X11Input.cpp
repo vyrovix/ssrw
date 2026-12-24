@@ -29,12 +29,12 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "X11Input.h"
+#include "X11Input.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Synchronizer.h"
-#include "VideoEncoder.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Synchronizer.hpp"
+#include "VideoEncoder.hpp"
 
 /*
 The code in this file is based on the MIT-SHM example code and the x11grab device in libav/ffmpeg (which is GPL):

@@ -17,19 +17,19 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "PageOutput.h"
+#include "PageOutput.hpp"
 
-#include "Dialogs.h"
-#include "EnumStrings.h"
-#include "HiddenScrollArea.h"
-#include "Icons.h"
-#include "Logger.h"
-#include "MainWindow.h"
-#include "PageInput.h"
+#include "Dialogs.hpp"
+#include "EnumStrings.hpp"
+#include "HiddenScrollArea.hpp"
+#include "Icons.hpp"
+#include "Logger.hpp"
+#include "MainWindow.hpp"
+#include "PageInput.hpp"
 
-#include "AVWrapper.h"
-#include "VideoEncoder.h"
-#include "AudioEncoder.h"
+#include "AVWrapper.hpp"
+#include "VideoEncoder.hpp"
+#include "AudioEncoder.hpp"
 
 ENUMSTRINGS(PageOutput::enum_container) = {
 	{PageOutput::CONTAINER_MKV, "mkv"},

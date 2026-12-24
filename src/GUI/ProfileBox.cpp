@@ -17,12 +17,12 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "ProfileBox.h"
+#include "ProfileBox.hpp"
 
-#include "Logger.h"
-#include "CommandLineOptions.h"
-#include "Dialogs.h"
-#include "MainWindow.h"
+#include "Logger.hpp"
+#include "CommandLineOptions.hpp"
+#include "Dialogs.hpp"
+#include "MainWindow.hpp"
 
 ProfileBox::ProfileBox(const QString& title, QWidget* parent, const QString& type, LoadCallback load_callback, SaveCallback save_callback, void *userdata)
 	: QGroupBox(title, parent) {

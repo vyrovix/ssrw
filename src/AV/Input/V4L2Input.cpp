@@ -17,14 +17,14 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "V4L2Input.h"
+#include "V4L2Input.hpp"
 
 #if SSR_USE_V4L2
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Synchronizer.h"
-#include "VideoEncoder.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Synchronizer.hpp"
+#include "VideoEncoder.hpp"
 
 V4L2Input::V4L2Input(const QString& device, unsigned int width, unsigned int height) {
 

@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "WidgetRack.h"
+#include "WidgetRack.hpp"
 
 static QSize GetWidgetSize(QWidget* widget) {
 	QSize size = widget->sizeHint();

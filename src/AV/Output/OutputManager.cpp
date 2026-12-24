@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "OutputManager.h"
+#include "OutputManager.hpp"
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 const size_t OutputManager::THROTTLE_THRESHOLD_FRAMES = 20;
 const size_t OutputManager::THROTTLE_THRESHOLD_PACKETS = 100;

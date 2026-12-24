@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "AVWrapper.h"
+#include "AVWrapper.hpp"
 
 #if !SSR_USE_AV_LOCKMGR_REGISTER_DEPRECATED
 int lock_manager(void** m, AVLockOp op) {

@@ -17,19 +17,19 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "MainWindow.h"
+#include "MainWindow.hpp"
 
-#include "Logger.h"
-#include "CommandLineOptions.h"
-#include "Icons.h"
-#include "Dialogs.h"
-#include "EnumStrings.h"
-#include "NVidia.h"
-#include "PageWelcome.h"
-#include "PageInput.h"
-#include "PageOutput.h"
-#include "PageRecord.h"
-#include "PageDone.h"
+#include "Logger.hpp"
+#include "CommandLineOptions.hpp"
+#include "Icons.hpp"
+#include "Dialogs.hpp"
+#include "EnumStrings.hpp"
+#include "NVidia.hpp"
+#include "PageWelcome.hpp"
+#include "PageInput.hpp"
+#include "PageOutput.hpp"
+#include "PageRecord.hpp"
+#include "PageDone.hpp"
 
 ENUMSTRINGS(MainWindow::enum_nvidia_disable_flipping) = {
 	{MainWindow::NVIDIA_DISABLE_FLIPPING_ASK, "ask"},

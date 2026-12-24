@@ -17,12 +17,12 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "VideoEncoder.h"
+#include "VideoEncoder.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Muxer.h"
-#include "X264Presets.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Muxer.hpp"
+#include "X264Presets.hpp"
 
 const std::vector<VideoEncoder::PixelFormatData> VideoEncoder::SUPPORTED_PIXEL_FORMATS = {
 	{"nv12", AV_PIX_FMT_NV12, true},

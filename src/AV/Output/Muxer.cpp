@@ -17,13 +17,13 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Muxer.h"
+#include "Muxer.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "BaseEncoder.h"
-#include "VideoEncoder.h"
-#include "AudioEncoder.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "BaseEncoder.hpp"
+#include "VideoEncoder.hpp"
+#include "AudioEncoder.hpp"
 
 Muxer::Muxer(const QString& container_name, const QString& output_file) {
 

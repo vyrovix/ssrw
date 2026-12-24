@@ -17,15 +17,15 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "DialogGLInject.h"
+#include "DialogGLInject.hpp"
 
 #if SSR_USE_OPENGL_RECORDING
 
-#include "Logger.h"
-#include "MainWindow.h"
-#include "PageInput.h"
+#include "Logger.hpp"
+#include "MainWindow.hpp"
+#include "PageInput.hpp"
 
-#include "GLInjectInput.h"
+#include "GLInjectInput.hpp"
 
 DialogGLInject::DialogGLInject(PageInput* parent)
 	: QDialog(parent) {

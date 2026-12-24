@@ -17,10 +17,10 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "FastResampler.h"
+#include "FastResampler.hpp"
 
-#include "Logger.h"
-#include "CPUFeatures.h"
+#include "Logger.hpp"
+#include "CPUFeatures.hpp"
 
 /*
 This resampler is based on the resampling algorithm described here:

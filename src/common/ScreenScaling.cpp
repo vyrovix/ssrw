@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "ScreenScaling.h"
+#include "ScreenScaling.hpp"
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 bool g_disable_screen_scaling = false;
 

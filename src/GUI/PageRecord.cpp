@@ -17,48 +17,48 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "PageRecord.h"
+#include "PageRecord.hpp"
 
-#include "CommandLineOptions.h"
-#include "Icons.h"
-#include "Dialogs.h"
-#include "EnumStrings.h"
-#include "MainWindow.h"
-#include "PageInput.h"
-#include "PageOutput.h"
-#include "DialogRecordSchedule.h"
+#include "CommandLineOptions.hpp"
+#include "Icons.hpp"
+#include "Dialogs.hpp"
+#include "EnumStrings.hpp"
+#include "MainWindow.hpp"
+#include "PageInput.hpp"
+#include "PageOutput.hpp"
+#include "DialogRecordSchedule.hpp"
 
-#include "HotkeyListener.h"
+#include "HotkeyListener.hpp"
 
-#include "Muxer.h"
-#include "VideoEncoder.h"
-#include "AudioEncoder.h"
-#include "Synchronizer.h"
-#include "X11Input.h"
+#include "Muxer.hpp"
+#include "VideoEncoder.hpp"
+#include "AudioEncoder.hpp"
+#include "Synchronizer.hpp"
+#include "X11Input.hpp"
 #if SSR_USE_OPENGL_RECORDING
-#include "GLInjectInput.h"
+#include "GLInjectInput.hpp"
 #endif
 #if SSR_USE_V4L2
-#include "V4L2Input.h"
+#include "V4L2Input.hpp"
 #endif
 #if SSR_USE_PIPEWIRE
-#include "PipeWireInput.h"
+#include "PipeWireInput.hpp"
 #endif
 #if SSR_USE_WAYLAND
-#include "WaylandInput.h"
+#include "WaylandInput.hpp"
 #endif
 #if SSR_USE_ALSA
-#include "ALSAInput.h"
+#include "ALSAInput.hpp"
 #endif
 #if SSR_USE_PULSEAUDIO
-#include "PulseAudioInput.h"
+#include "PulseAudioInput.hpp"
 #endif
 #if SSR_USE_JACK
-#include "JACKInput.h"
+#include "JACKInput.hpp"
 #endif
-#include "SimpleSynth.h"
-#include "VideoPreviewer.h"
-#include "AudioPreviewer.h"
+#include "SimpleSynth.hpp"
+#include "VideoPreviewer.hpp"
+#include "AudioPreviewer.hpp"
 
 static QString GetNewSegmentFile(const QString& file, bool add_timestamp) {
 	QFileInfo fi(file);

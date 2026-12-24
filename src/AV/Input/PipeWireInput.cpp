@@ -17,14 +17,14 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "PipeWireInput.h"
+#include "PipeWireInput.hpp"
 
 #if SSR_USE_PIPEWIRE
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Synchronizer.h"
-#include "VideoEncoder.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Synchronizer.hpp"
+#include "VideoEncoder.hpp"
 
 #include <spa/pod/builder.h>
 #include <spa/utils/result.h>

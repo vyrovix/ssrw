@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "CPUFeatures.h"
+#include "CPUFeatures.hpp"
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 #if SSR_USE_X86_ASM
 

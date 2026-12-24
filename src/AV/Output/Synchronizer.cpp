@@ -17,16 +17,16 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Synchronizer.h"
+#include "Synchronizer.hpp"
 
-#include "Logger.h"
-#include "CommandLineOptions.h"
-#include "OutputManager.h"
-#include "OutputSettings.h"
-#include "VideoEncoder.h"
-#include "AudioEncoder.h"
-#include "SampleCast.h"
-#include "SyncDiagram.h"
+#include "Logger.hpp"
+#include "CommandLineOptions.hpp"
+#include "OutputManager.hpp"
+#include "OutputSettings.hpp"
+#include "VideoEncoder.hpp"
+#include "AudioEncoder.hpp"
+#include "SampleCast.hpp"
+#include "SyncDiagram.hpp"
 #include <libavutil/channel_layout.h>
 
 // The amount of filtering applied to audio timestamps to reduce noise. Higher values reduce timestamp noise (and associated drift correction),

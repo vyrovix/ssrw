@@ -17,11 +17,11 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "AudioEncoder.h"
+#include "AudioEncoder.hpp"
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "Muxer.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "Muxer.hpp"
 
 const std::vector<AudioEncoder::SampleFormatData> AudioEncoder::SUPPORTED_SAMPLE_FORMATS = {
 	{"f32i", AV_SAMPLE_FMT_FLT},

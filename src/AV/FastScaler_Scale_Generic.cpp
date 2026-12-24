@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "FastScaler_Scale_Generic.h"
+#include "FastScaler_Scale_Generic.hpp"
 
-#include "TempBuffer.h"
+#include "TempBuffer.hpp"
 
 void Scale_BGRA_Generic(unsigned int in_w, unsigned int in_h, const uint8_t* in_data, int in_stride,
 						unsigned int out_w, unsigned int out_h, uint8_t* out_data, int out_stride,

@@ -17,10 +17,10 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "DialogRecordSchedule.h"
+#include "DialogRecordSchedule.hpp"
 
-#include "EnumStrings.h"
-#include "PageRecord.h"
+#include "EnumStrings.hpp"
+#include "PageRecord.hpp"
 
 ENUMSTRINGS(enum_schedule_time_zone) = {
 	{SCHEDULE_TIME_ZONE_LOCAL, "local"},

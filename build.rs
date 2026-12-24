@@ -378,7 +378,7 @@ fn main() {
         for entry in fs::read_dir(dir).unwrap().flatten() {
             let p = entry.path();
             if p.is_dir() { collect_headers(&p, out); }
-            else if p.extension().is_some_and(|e| e == "h") { out.push(p); }
+            else if p.extension().is_some_and(|e| e == "hpp") { out.push(p); }
         }
     }
     collect_headers(Path::new("src"), &mut headers);

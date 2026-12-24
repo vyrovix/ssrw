@@ -17,12 +17,12 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "SimpleSynth.h"
+#include "SimpleSynth.hpp"
 
 #if SSR_USE_ALSA
 
-#include "Logger.h"
-#include "SampleCast.h"
+#include "Logger.hpp"
+#include "SampleCast.hpp"
 
 #include <sched.h>
 #include <sys/time.h>

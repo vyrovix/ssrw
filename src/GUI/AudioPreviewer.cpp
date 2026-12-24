@@ -17,10 +17,10 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "AudioPreviewer.h"
+#include "AudioPreviewer.hpp"
 
-#include "SampleCast.h"
-#include "Logger.h"
+#include "SampleCast.hpp"
+#include "Logger.hpp"
 
 AudioPreviewer::AudioPreviewer(QWidget* parent)
 	: QWidget(parent) {

@@ -17,9 +17,9 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "HotkeyListener.h"
+#include "HotkeyListener.hpp"
 
-#include "Logger.h"
+#include "Logger.hpp"
 
 /*
 In theory, global hotkeys are pretty easy to implement since X11 has functions specifically for this purpose (XGrabKey/XUngrabKey).

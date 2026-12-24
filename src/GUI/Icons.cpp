@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Icons.h"
+#include "Icons.hpp"
 
 QIcon g_icon_ssr, g_icon_ssr_idle, g_icon_ssr_error, g_icon_ssr_paused, g_icon_ssr_recording;
 QIcon g_icon_go_home, g_icon_go_previous, g_icon_go_next, g_icon_folder_open;

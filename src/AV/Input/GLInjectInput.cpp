@@ -17,14 +17,14 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "GLInjectInput.h"
+#include "GLInjectInput.hpp"
 
 #if SSR_USE_OPENGL_RECORDING
 
-#include "Logger.h"
-#include "AVWrapper.h"
-#include "SSRVideoStreamWatcher.h"
-#include "SSRVideoStreamReader.h"
+#include "Logger.hpp"
+#include "AVWrapper.hpp"
+#include "SSRVideoStreamWatcher.hpp"
+#include "SSRVideoStreamReader.hpp"
 
 // Escapes characters so the string can be used in a shell command. It may not be 100% secure (character encoding can complicate things).
 // But it doesn't really matter, an attacker that can change GLInject options could just as easily change the actual GLInject command.

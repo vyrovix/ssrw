@@ -17,11 +17,11 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "PageDone.h"
+#include "PageDone.hpp"
 
-#include "Icons.h"
-#include "MainWindow.h"
-#include "PageOutput.h"
+#include "Icons.hpp"
+#include "MainWindow.hpp"
+#include "PageOutput.hpp"
 
 PageDone::PageDone(MainWindow* main_window)
 	: QWidget(main_window->centralWidget()) {

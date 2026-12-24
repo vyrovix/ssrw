@@ -17,15 +17,15 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "PageInput.h"
+#include "PageInput.hpp"
 
-#include "DialogGLInject.h"
-#include "Dialogs.h"
-#include "EnumStrings.h"
-#include "Global.h"
-#include "HiddenScrollArea.h"
-#include "Icons.h"
-#include "MainWindow.h"
+#include "DialogGLInject.hpp"
+#include "Dialogs.hpp"
+#include "EnumStrings.hpp"
+#include "Global.hpp"
+#include "HiddenScrollArea.hpp"
+#include "Icons.hpp"
+#include "MainWindow.hpp"
 
 ENUMSTRINGS(PageInput::enum_video_backend) = {
 	{PageInput::VIDEO_BACKEND_X11, "x11"},

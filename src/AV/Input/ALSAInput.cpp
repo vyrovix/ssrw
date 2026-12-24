@@ -17,13 +17,13 @@ You should have received a copy of the GNU General Public License
 along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "ALSAInput.h"
+#include "ALSAInput.hpp"
 
 #if SSR_USE_ALSA
 
-#include "Logger.h"
+#include "Logger.hpp"
 
-#include "TempBuffer.h"
+#include "TempBuffer.hpp"
 
 // Artificial delay after the first samples have been received (in microseconds). Any samples received during this time will be dropped.
 // This is needed because the first samples sometimes have weird timestamps, especially when PulseAudio is active
