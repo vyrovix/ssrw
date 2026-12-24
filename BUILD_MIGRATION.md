@@ -23,7 +23,7 @@ preset-input and output directories.
 ## Compatibility boundaries
 
 The migration deliberately retains Qt, FFmpeg, X11, audio and video system
-libraries as native dependencies. Cargo replaces the build orchestration; it
+libraries as native dependencies. Cargo replaces the build system; it
 does not replace those libraries. Qt 4 and the historical qmake IDE project
 files are retired. Qt 5 and Qt 6 are supported by the new build path.
 
@@ -32,10 +32,3 @@ available. OpenGL injection is built when OpenGL development files are
 available and `WITH_GLINJECT` is enabled. The initial Cargo implementation
 builds the native GLInject library for the host architecture; the historical
 optional 32-bit companion build is not yet reproduced.
-
-## Validation status
-
-The source archive contains no Git metadata and this environment does not
-provide Cargo/rustc. Consequently this migration patch can be reviewed and
-applied, but a complete Cargo compile and runtime validation must be performed
-on a Linux development machine with the documented native dependencies.
