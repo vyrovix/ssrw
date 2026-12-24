@@ -139,9 +139,9 @@ public:
 
 public: // internal
 	virtual int64_t GetNextVideoTimestamp() override;
-	virtual void ReadVideoFrame(unsigned int width, unsigned int height, const uint8_t* const* data, const int* stride, AVPixelFormat format, int colorspace, int64_t timestamp) override;
+	virtual void ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame>& frame) override;
 	virtual void ReadVideoPing(int64_t timestamp) override;
-	virtual void ReadAudioSamples(unsigned int channels, unsigned int sample_rate, AVSampleFormat format, unsigned int sample_count, const uint8_t* data, int64_t timestamp) override;
+	virtual void ReadAudioSamples(const std::shared_ptr<const CapturedAudioSamples>& samples) override;
 	virtual void ReadAudioHole() override;
 
 private:

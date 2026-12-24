@@ -318,8 +318,21 @@ int64_t Synchronizer::GetNextVideoTimestamp() {
 	return videolock->m_next_timestamp;
 }
 
-void Synchronizer::ReadVideoFrame(unsigned int width, unsigned int height, const uint8_t* const* data, const int* stride, AVPixelFormat format, int colorspace, int64_t timestamp) {
+void Synchronizer::ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame>& frame) {
+	assert(frame != NULL);
 	assert(m_output_format->m_video_enabled);
+
+	const unsigned int width = frame->m_width;
+	const unsigned int height = frame->m_height;
+	const AVPixelFormat format = frame->m_format;
+	const int colorspace = frame->m_colorspace;
+	int64_t timestamp = frame->m_timestamp;
+	std::array<const uint8_t*, AV_NUM_DATA_POINTERS> data;
+	std::array<int, AV_NUM_DATA_POINTERS> stride;
+	for(unsigned int p = 0; p < AV_NUM_DATA_POINTERS; ++p) {
+		data[p] = frame->GetPlaneData(p);
+		stride[p] = frame->GetPlaneStride(p);
+	}
 
 	// add new block to sync diagram
 	if(m_sync_diagram != NULL)
@@ -346,7 +359,7 @@ void Synchronizer::ReadVideoFrame(unsigned int width, unsigned int height, const
 	std::unique_ptr<AVFrameWrapper> converted_frame = CreateVideoFrame(m_output_format->m_video_width, m_output_format->m_video_height, m_output_format->m_video_pixel_format, NULL);
 
 	// scale and convert the frame to the right format
-	videolock->m_fast_scaler.Scale(width, height, format, colorspace, data, stride,
+	videolock->m_fast_scaler.Scale(width, height, format, colorspace, data.data(), stride.data(),
 			m_output_format->m_video_width, m_output_format->m_video_height, m_output_format->m_video_pixel_format, m_output_format->m_video_colorspace,
 			converted_frame->GetFrame()->data, converted_frame->GetFrame()->linesize);
 
@@ -398,8 +411,16 @@ void Synchronizer::ReadVideoPing(int64_t timestamp) {
 
 }
 
-void Synchronizer::ReadAudioSamples(unsigned int channels, unsigned int sample_rate, AVSampleFormat format, unsigned int sample_count, const uint8_t* data, int64_t timestamp) {
+void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSamples>& samples) {
+	assert(samples != NULL);
 	assert(m_output_format->m_audio_enabled);
+
+	const unsigned int channels = samples->m_channels;
+	const unsigned int sample_rate = samples->m_sample_rate;
+	const AVSampleFormat format = samples->m_format;
+	unsigned int sample_count = samples->m_sample_count;
+	const uint8_t *data = samples->GetData();
+	int64_t timestamp = samples->m_timestamp;
 
 	// sanity check
 	if(sample_count == 0)

@@ -59,7 +59,14 @@ void AudioPreviewer::SetFrameRate(unsigned int frame_rate) {
 	lock->m_frame_rate = std::max(1u, frame_rate);
 }
 
-void AudioPreviewer::ReadAudioSamples(unsigned int channels, unsigned int sample_rate, AVSampleFormat format, unsigned int sample_count, const uint8_t* data, int64_t timestamp) {
+void AudioPreviewer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSamples>& samples) {
+	assert(samples != NULL);
+	const unsigned int channels = samples->m_channels;
+	const unsigned int sample_rate = samples->m_sample_rate;
+	const AVSampleFormat format = samples->m_format;
+	const unsigned int sample_count = samples->m_sample_count;
+	const uint8_t *data = samples->GetData();
+	const int64_t timestamp = samples->m_timestamp;
 	Q_UNUSED(sample_rate);
 	Q_UNUSED(timestamp);
 	SharedLock lock(&m_shared_data);

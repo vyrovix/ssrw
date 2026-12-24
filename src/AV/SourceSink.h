@@ -33,6 +33,48 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 class BaseSource;
 class BaseSink;
+class VideoSource;
+class AudioSource;
+
+// Immutable, reference-counted raw capture data. Capture backends publish one of
+// these objects per frame/block and every connected consumer receives the same
+// shared object. Consumers may retain it without depending on the lifetime of
+// backend-owned buffers or on a particular encoder's pixel/sample format.
+class CapturedVideoFrame {
+	friend class VideoSource;
+private:
+	std::array<std::vector<uint8_t>, AV_NUM_DATA_POINTERS> m_planes;
+	std::array<int, AV_NUM_DATA_POINTERS> m_strides;
+public:
+	unsigned int m_width, m_height;
+	AVPixelFormat m_format;
+	int m_colorspace;
+	int64_t m_timestamp;
+
+	inline const uint8_t* GetPlaneData(unsigned int plane) const {
+		assert(plane < AV_NUM_DATA_POINTERS);
+		return m_planes[plane].empty()? NULL : m_planes[plane].data();
+	}
+	inline int GetPlaneStride(unsigned int plane) const {
+		assert(plane < AV_NUM_DATA_POINTERS);
+		return m_strides[plane];
+	}
+};
+
+class CapturedAudioSamples {
+	friend class AudioSource;
+private:
+	std::vector<uint8_t> m_data;
+public:
+	unsigned int m_channels, m_sample_rate, m_sample_count;
+	AVSampleFormat m_format;
+	int64_t m_timestamp;
+
+	inline const uint8_t* GetData() const {
+		return m_data.empty()? NULL : m_data.data();
+	}
+	inline size_t GetSize() const { return m_data.size(); }
+};
 
 class BaseSource {
 public:
@@ -84,7 +126,8 @@ public:
 	inline void ConnectVideoSource(VideoSource* source, int priority = 0) { ConnectBaseSource(source, priority); }
 public:
 	virtual int64_t GetNextVideoTimestamp() { return SINK_TIMESTAMP_NONE; }
-	virtual void ReadVideoFrame(unsigned int width, unsigned int height, const uint8_t* const* data, const int* stride, AVPixelFormat format, int colorspace, int64_t timestamp) = 0;
+	// The shared frame is immutable and may be retained by asynchronous consumers.
+	virtual void ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame>& frame) = 0;
 	virtual void ReadVideoPing(int64_t timestamp) {}
 };
 
@@ -103,6 +146,7 @@ protected:
 public:
 	inline void ConnectAudioSource(AudioSource* source, int priority = 0) { ConnectBaseSource(source, priority); }
 public:
-	virtual void ReadAudioSamples(unsigned int channels, unsigned int sample_rate, AVSampleFormat format, unsigned int sample_count, const uint8_t* data, int64_t timestamp) = 0;
+	// The shared sample block is immutable and may be retained by asynchronous consumers.
+	virtual void ReadAudioSamples(const std::shared_ptr<const CapturedAudioSamples>& samples) = 0;
 	virtual void ReadAudioHole() {}
 };

@@ -77,8 +77,19 @@ int64_t VideoPreviewer::GetNextVideoTimestamp() {
 	return lock->m_next_frame_time;
 }
 
-void VideoPreviewer::ReadVideoFrame(unsigned int width, unsigned int height, const uint8_t* const* data, const int* stride, AVPixelFormat format, int colorspace, int64_t timestamp) {
-	Q_UNUSED(timestamp);
+void VideoPreviewer::ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame>& frame) {
+	assert(frame != NULL);
+	const unsigned int width = frame->m_width;
+	const unsigned int height = frame->m_height;
+	const AVPixelFormat format = frame->m_format;
+	const int colorspace = frame->m_colorspace;
+	const int64_t timestamp = frame->m_timestamp;
+	std::array<const uint8_t*, AV_NUM_DATA_POINTERS> data;
+	std::array<int, AV_NUM_DATA_POINTERS> stride;
+	for(unsigned int p = 0; p < AV_NUM_DATA_POINTERS; ++p) {
+		data[p] = frame->GetPlaneData(p);
+		stride[p] = frame->GetPlaneStride(p);
+	}
 
 	QSize image_size;
 	{
@@ -114,7 +125,7 @@ void VideoPreviewer::ReadVideoFrame(unsigned int width, unsigned int height, con
 	uint8_t *image_data = image_buffer->GetData();
 
 	// scale the image
-	m_fast_scaler.Scale(width, height, format, colorspace, data, stride,
+	m_fast_scaler.Scale(width, height, format, colorspace, data.data(), stride.data(),
 						image_size.width(), image_size.height(), AV_PIX_FMT_BGRA, SWS_CS_DEFAULT, &image_data, &image_stride);
 
 	// set the alpha channel to 0xff (just to be sure)
