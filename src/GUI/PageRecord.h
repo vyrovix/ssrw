@@ -123,6 +123,7 @@ private:
 #endif
 #if SSR_USE_WAYLAND
 	std::unique_ptr<WaylandInput> m_wayland_input;
+	bool m_wayland_starting = false; // the portal dialog runs a nested event loop
 #endif
 #if SSR_USE_ALSA
 	std::unique_ptr<ALSAInput> m_alsa_input;

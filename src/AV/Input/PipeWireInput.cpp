@@ -46,7 +46,6 @@ PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigne
 	m_target_serial = 0;
 	m_context = nullptr;
 	m_core = nullptr;
-	m_pipewire_initialized = false;
 
 	m_loop = nullptr;
 	m_stream = nullptr;
@@ -89,7 +88,6 @@ PipeWireInput::PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t ta
 	m_target_serial = target_serial;
 	m_context = nullptr;
 	m_core = nullptr;
-	m_pipewire_initialized = false;
 
 	m_loop = nullptr;
 	m_stream = nullptr;
@@ -170,7 +168,6 @@ double PipeWireInput::GetFPS() {
 void PipeWireInput::Init() {
 
 	pw_init(nullptr, nullptr);
-	m_pipewire_initialized = true;
 
 	m_loop = pw_main_loop_new(nullptr);
 	if(!m_loop) {
@@ -305,13 +302,8 @@ void PipeWireInput::Free() {
 		close(m_remote_fd);
 		m_remote_fd = -1;
 	}
-	// The original direct-node PipeWire backend keeps PipeWire initialized for
-	// compatibility with its existing process-wide lifecycle. The portal path
-	// owns a separate remote context and can release its initialization here.
-	if(m_pipewire_initialized && m_use_remote) {
-		pw_deinit();
-		m_pipewire_initialized = false;
-	}
+	// PipeWire stays initialized for the lifetime of the process, for both backends.
+	// pw_deinit() tears down library-wide state and isn't needed between recordings.
 }
 
 void PipeWireInput::InputThread() {
@@ -319,6 +311,9 @@ void PipeWireInput::InputThread() {
 		Logger::LogInfo("[PipeWireInput::InputThread] " + Logger::tr("Input thread started."));
 
 		struct pw_loop *loop = pw_main_loop_get_loop(m_loop);
+
+		// Tell PipeWire which thread runs this loop. This is required around pw_loop_iterate().
+		pw_loop_enter(loop);
 
 		while(!m_should_stop) {
 			int result = pw_loop_iterate(loop, 100);
@@ -329,6 +324,8 @@ void PipeWireInput::InputThread() {
 				PushVideoPing(hrt_time_micro() - 100000);
 			}
 		}
+
+		pw_loop_leave(loop);
 
 		Logger::LogInfo("[PipeWireInput::InputThread] " + Logger::tr("Input thread stopped."));
 

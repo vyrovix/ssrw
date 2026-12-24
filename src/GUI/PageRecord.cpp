@@ -798,6 +798,11 @@ void PageRecord::StartOutput() {
 	if(m_output_started)
 		return;
 
+#if SSR_USE_WAYLAND
+	if(m_wayland_starting)
+		return;
+#endif
+
 #if SSR_USE_ALSA
 	if(m_simple_synth != NULL) {
 		m_simple_synth->PlaySequence(SEQUENCE_RECORD_START.data(), SEQUENCE_RECORD_START.size());
@@ -829,8 +834,14 @@ void PageRecord::StartOutput() {
 				m_x11_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 
 #if SSR_USE_WAYLAND
-			if(m_wayland_input != NULL)
+			// The size of a Wayland source is only known after the portal has negotiated
+			// the stream, so the input has to be started before the output is created.
+			if(m_video_backend == PageInput::VIDEO_BACKEND_WAYLAND) {
+				StartInput();
+				if(m_wayland_input == NULL)
+					throw WaylandException();
 				m_wayland_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
+			}
 #endif
 
 #if SSR_USE_OPENGL_RECORDING
@@ -892,6 +903,8 @@ void PageRecord::StartOutput() {
 
 	} catch(...) {
 		Logger::LogError("[PageRecord::StartOutput] " + tr("Error: Something went wrong during initialization."));
+		if(!m_previewing)
+			UpdateInput(); // stop the input again, without reopening a cancelled portal dialog
 	}
 
 }
@@ -942,6 +955,11 @@ void PageRecord::StartInput() {
 	if(m_input_started)
 		return;
 
+#if SSR_USE_WAYLAND
+	if(m_wayland_starting)
+		return;
+#endif
+
 	assert(m_x11_input == NULL);
 #if SSR_USE_ALSA
 	assert(m_alsa_input == NULL);
@@ -983,7 +1001,9 @@ void PageRecord::StartInput() {
 #endif
 #if SSR_USE_WAYLAND
 		if(m_video_backend == PageInput::VIDEO_BACKEND_WAYLAND) {
+			m_wayland_starting = true;
 			m_wayland_input.reset(new WaylandInput(m_video_frame_rate, m_video_record_cursor));
+			m_wayland_starting = false;
 			m_wayland_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 		}
 #endif
@@ -1020,6 +1040,7 @@ void PageRecord::StartInput() {
 #endif
 #if SSR_USE_WAYLAND
 		m_wayland_input.reset();
+		m_wayland_starting = false;
 #endif
 #if SSR_USE_ALSA
 		m_alsa_input.reset();

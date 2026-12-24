@@ -200,11 +200,9 @@ struct WaylandInput::PortalSession {
 		if(remote_fd >= 0)
 			close(remote_fd);
 		if(!session_handle.isEmpty() && bus.isConnected()) {
-			try {
-				CallPortalAt(bus, session_handle, SESSION_INTERFACE, "Close");
-			} catch(...) {
-				// A portal may already have closed the session during compositor shutdown.
-			}
+			// Don't wait for a reply: this runs on the GUI thread while the input is being destroyed.
+			bus.call(QDBusMessage::createMethodCall(QString::fromLatin1(PORTAL_SERVICE), session_handle,
+					QString::fromLatin1(SESSION_INTERFACE), QStringLiteral("Close")), QDBus::NoBlock);
 		}
 	}
 };
@@ -335,7 +333,9 @@ WaylandInput::WaylandInput(PortalSession session, unsigned int frame_rate)
 WaylandInput::~WaylandInput() {
 	// Stop the stream before closing the portal session that owns its remote.
 	StopCapture();
+	Logger::LogInfo("[WaylandInput::~WaylandInput] " + Logger::tr("Closing portal session ..."));
 	m_portal_session.reset();
+	Logger::LogInfo("[WaylandInput::~WaylandInput] " + Logger::tr("Portal session closed."));
 }
 
 #endif

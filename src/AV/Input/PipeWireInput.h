@@ -66,7 +66,6 @@ private:
 	uint64_t m_target_serial;
 	pw_context *m_context;
 	pw_core *m_core;
-	bool m_pipewire_initialized;
 
 	std::mutex m_format_mutex;
 	std::condition_variable m_format_condition;
