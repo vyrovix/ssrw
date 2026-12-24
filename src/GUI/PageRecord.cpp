@@ -18,6 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "PageRecord.hpp"
+#include "RecordRules.hpp"
 
 #include "CommandLineOptions.hpp"
 #include "Icons.hpp"
@@ -1323,18 +1324,12 @@ void PageRecord::OnRecordStart() {
 }
 
 void PageRecord::OnRecordPause() {
-	if(m_main_window->IsBusy())
-		return;
-	if(!m_page_started)
-		return;
-	if(m_wait_saving)
-		return;
-	if(m_output_started)
+	if(RecordRules::CanPause({m_main_window->IsBusy(), m_page_started, m_output_started, m_wait_saving}))
 		StopOutput(false);
 }
 
 void PageRecord::OnRecordStartPause() {
-	if(m_page_started && m_output_started) {
+	if(RecordRules::StartPauseMeansPause({m_main_window->IsBusy(), m_page_started, m_output_started, m_wait_saving})) {
 		OnRecordPause();
 	} else {
 		OnRecordStart();
@@ -1343,13 +1338,11 @@ void PageRecord::OnRecordStartPause() {
 
 
 void PageRecord::OnRecordCancel(bool confirm) {
-	if(m_main_window->IsBusy())
+	RecordRules::Request request = RecordRules::Cancel({m_main_window->IsBusy(), m_page_started, m_output_started, m_wait_saving},
+														  confirm && m_output_manager != NULL);
+	if(request == RecordRules::Request::Ignore)
 		return;
-	if(!m_page_started)
-		return;
-	if(m_wait_saving)
-		return;
-	if(m_output_manager != NULL && confirm) {
+	if(request == RecordRules::Request::AskUser) {
 		if(MessageBox(QMessageBox::Warning, this, MainWindow::WINDOW_CAPTION, tr("Are you sure that you want to cancel this recording?"),
 					  BUTTON_YES | BUTTON_NO, BUTTON_YES) != BUTTON_YES) {
 			return;
@@ -1360,13 +1353,11 @@ void PageRecord::OnRecordCancel(bool confirm) {
 }
 
 void PageRecord::OnRecordSave(bool confirm) {
-	if(m_main_window->IsBusy())
+	RecordRules::Request request = RecordRules::Save({m_main_window->IsBusy(), m_page_started, m_output_started, m_wait_saving},
+														confirm && !m_recorded_something);
+	if(request == RecordRules::Request::Ignore)
 		return;
-	if(!m_page_started)
-		return;
-	if(m_wait_saving)
-		return;
-	if(!m_recorded_something && confirm) {
+	if(request == RecordRules::Request::AskUser) {
 		MessageBox(QMessageBox::Information, this, MainWindow::WINDOW_CAPTION, tr("You haven't recorded anything, there is nothing to save."),
 				   BUTTON_OK, BUTTON_OK);
 		return;
