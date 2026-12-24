@@ -1,6 +1,8 @@
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
+mod record_rules;
+
 unsafe extern "C" {
     fn ssr_cpp_main(argc: c_int, argv: *mut *mut c_char) -> c_int;
 }
