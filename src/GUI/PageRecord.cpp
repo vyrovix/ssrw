@@ -21,6 +21,9 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "RecordRules.hpp"
 #include "StdinCommands.hpp"
 
+// implemented in rust-src/recorder_status.rs
+extern "C" void ssr_publish_status(int state, int64_t time_us, uint64_t bytes);
+
 // Called on the Rust reader thread, so it only queues work for the GUI thread.
 static void StdinCallback(void* context, int kind, const char* data, size_t size) {
 	PageRecord *page = static_cast<PageRecord*>(context);
@@ -916,6 +919,7 @@ void PageRecord::StartOutput() {
 			UpdateInput(); // stop the input again, without reopening a cancelled portal dialog
 	}
 
+	PublishStatus();
 }
 
 void PageRecord::StopOutput(bool final) {
@@ -956,6 +960,7 @@ void PageRecord::StopOutput(bool final) {
 	UpdateInput();
 	OnUpdateRecordingFrame();
 
+	PublishStatus();
 }
 
 void PageRecord::StartInput() {
@@ -1497,7 +1502,24 @@ void PageRecord::OnStdinEvent(int kind, const QString& line) {
 
 }
 
+void PageRecord::PublishStatus() {
+	int state = 0; // idle
+	int64_t total_time = 0;
+	uint64_t total_bytes = 0;
+	if(m_page_started) {
+		state = (m_output_started)? 2 : (m_recorded_something)? 3 : 1; // recording, paused, ready
+		if(m_output_manager != NULL) {
+			if(m_output_manager->GetSynchronizer() != NULL)
+				total_time = m_output_manager->GetSynchronizer()->GetTotalTime();
+			total_bytes = m_output_manager->GetTotalBytes();
+		}
+	}
+	ssr_publish_status(state, total_time, total_bytes);
+}
+
 void PageRecord::OnUpdateInformation() {
+
+	PublishStatus();
 
 	if(m_page_started) {
 

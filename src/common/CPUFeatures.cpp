@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "CPUFeatures.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 #if SSR_USE_X86_ASM
 
@@ -42,7 +42,7 @@ bool CPUFeatures::s_bmi2 = false;
 
 void CPUFeatures::Detect() {
 
-	QString str = "[CPUFeatures::Detect] " + Logger::tr("CPU features") + ":";
+	std::string str = "[CPUFeatures::Detect] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "CPU features")) + ":";
 
 	// CPUID exists in i586 ('pentium 1') and higher, older processors are not supported.
 	// The meaning of ecx/edx bits are listed in table 3-20 and 3-21 ('Feature Information Returned in the ECX/EDX Register')
@@ -70,7 +70,7 @@ void CPUFeatures::Detect() {
 		if(ebx & (1 << 8))  { s_bmi2   = true; str += " bmi2"; }
 	}
 
-	Logger::LogInfo(str);
+	Log::Info(str);
 }
 
 #endif // SSR_USE_X86_ASM

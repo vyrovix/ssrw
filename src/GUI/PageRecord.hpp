@@ -248,6 +248,7 @@ public slots:
 	void OnUpdateRecordingFrame();
 
 public:
+	void PublishStatus(); // sends state, time and size to Rust
 	void OnStdinEvent(int kind, const QString& line); // runs on the GUI thread
 
 public slots:

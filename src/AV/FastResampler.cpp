@@ -19,7 +19,23 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "FastResampler.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
+#include <iomanip>
+#include <sstream>
+
+// replaces %1 and %2 with the ratios, to four decimal places
+static std::string FormatRatios(std::string text, double first, double second) {
+	const double values[2] = {first, second};
+	for(int i = 0; i < 2; ++i) {
+		std::ostringstream number;
+		number.imbue(std::locale::classic());
+		number << std::fixed << std::setprecision(4) << values[i];
+		size_t pos = text.find(i == 0? "%1" : "%2");
+		if(pos != std::string::npos)
+			text.replace(pos, 2, number.str());
+	}
+	return text;
+}
 #include "CPUFeatures.hpp"
 
 /*
@@ -121,11 +137,11 @@ unsigned int FastResampler::Resample(double resample_ratio, double drift_ratio, 
 
 	// check the resampling ratio
 	if(resample_ratio < 1.0e-3 || resample_ratio > 1.0e3) {
-		Logger::LogError("[FastResampler::Resample] " + Logger::tr("Error: Resample ratio is out of range!"));
+		Log::Error("[FastResampler::Resample] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Resample ratio is out of range!")));
 		throw ResamplerException();
 	}
 	if(drift_ratio < 1.0e-1 || drift_ratio > 1.0e1) {
-		Logger::LogError("[FastResampler::Resample] " + Logger::tr("Error: Drift ratio is out of range!"));
+		Log::Error("[FastResampler::Resample] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Drift ratio is out of range!")));
 		throw ResamplerException();
 	}
 
@@ -155,7 +171,7 @@ unsigned int FastResampler::Resample(double resample_ratio, double drift_ratio, 
 
 	// update filter if the resample ratio changes
 	if(m_resample_ratio != resample_ratio) {
-		Logger::LogInfo("[FastResampler::Resample] " + Logger::tr("Resample ratio is %1 (was %2).").arg(resample_ratio, 0, 'f', 4).arg(m_resample_ratio, 0, 'f', 4));
+		Log::Info("[FastResampler::Resample] " + FormatRatios(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Resample ratio is %1 (was %2).")), resample_ratio, m_resample_ratio));
 		m_resample_ratio = resample_ratio;
 		UpdateFilterCoefficients();
 		ResetResamplerState();

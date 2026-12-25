@@ -18,6 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "Logger.hpp"
+#include "Log.hpp"
 
 Logger *Logger::s_instance = NULL;
 
@@ -61,4 +62,13 @@ void Logger::LogWarning(const QString& str) {
 void Logger::LogError(const QString& str) {
 	assert(s_instance != NULL);
 	LogString(s_instance->m_writer, LogWriter::TYPE_ERROR, str);
+}
+
+namespace Log {
+void Info(const std::string& str) { Logger::LogInfo(QString::fromLocal8Bit(str.c_str())); }
+void Warning(const std::string& str) { Logger::LogWarning(QString::fromLocal8Bit(str.c_str())); }
+void Error(const std::string& str) { Logger::LogError(QString::fromLocal8Bit(str.c_str())); }
+std::string Translate(const char* context, const char* text) {
+	return QCoreApplication::translate(context, text).toLocal8Bit().toStdString();
+}
 }

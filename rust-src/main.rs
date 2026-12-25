@@ -3,6 +3,7 @@ use std::os::raw::{c_char, c_int};
 
 mod app_paths;
 mod record_rules;
+mod recorder_status;
 mod stdin_commands;
 
 unsafe extern "C" {
