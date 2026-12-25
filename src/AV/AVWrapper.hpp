@@ -133,8 +133,8 @@ public:
 
 };
 
-bool AVFormatIsInstalled(const QString& format_name);
-bool AVCodecIsInstalled(const QString& codec_name);
+bool AVFormatIsInstalled(const std::string& format_name);
+bool AVCodecIsInstalled(const std::string& codec_name);
 bool AVCodecSupportsPixelFormat(const AVCodec* codec, AVPixelFormat pixel_fmt);
 bool AVCodecSupportsSampleFormat(const AVCodec* codec, AVSampleFormat sample_fmt);
 

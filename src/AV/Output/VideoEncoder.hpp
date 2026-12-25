@@ -26,7 +26,7 @@ class VideoEncoder : public BaseEncoder {
 
 private:
 	struct PixelFormatData {
-		QString m_name;
+		std::string m_name;
 		AVPixelFormat m_format;
 		bool m_is_yuv;
 	};
@@ -54,8 +54,8 @@ public:
 	unsigned int GetFrameRate();
 
 public:
-	static bool AVCodecIsSupported(const QString& codec_name);
-	static void PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<QString, QString> >& codec_options,
+	static bool AVCodecIsSupported(const std::string& codec_name);
+	static void PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<std::string, std::string> >& codec_options,
 							  unsigned int bit_rate, unsigned int width, unsigned int height, unsigned int frame_rate);
 
 private:

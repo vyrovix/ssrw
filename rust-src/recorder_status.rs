@@ -37,7 +37,11 @@ pub extern "C" fn ssr_publish_status(state: i32, time_us: i64, bytes: u64) {
         3 => State::Paused,
         _ => State::Idle,
     };
-    *STATUS.lock().unwrap() = Status { state, time_us, bytes };
+    *STATUS.lock().unwrap() = Status {
+        state,
+        time_us,
+        bytes,
+    };
 
     // For testing until a screen reads this.
     if std::env::var_os("SSR_PRINT_STATUS").is_some() {

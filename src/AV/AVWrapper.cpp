@@ -136,12 +136,12 @@ AVPacketWrapper::~AVPacketWrapper() {
 #endif
 }
 
-bool AVFormatIsInstalled(const QString& format_name) {
-	return (av_guess_format(format_name.toUtf8().constData(), NULL, NULL) != NULL);
+bool AVFormatIsInstalled(const std::string& format_name) {
+	return (av_guess_format(format_name.c_str(), NULL, NULL) != NULL);
 }
 
-bool AVCodecIsInstalled(const QString& codec_name) {
-	return (avcodec_find_encoder_by_name(codec_name.toUtf8().constData()) != NULL);
+bool AVCodecIsInstalled(const std::string& codec_name) {
+	return (avcodec_find_encoder_by_name(codec_name.c_str()) != NULL);
 }
 
 bool AVCodecSupportsPixelFormat(const AVCodec* codec, AVPixelFormat pixel_fmt) {

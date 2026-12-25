@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "VideoEncoder.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Muxer.hpp"
 #include "X264Presets.hpp"
@@ -94,9 +94,9 @@ unsigned int VideoEncoder::GetFrameRate() {
 	return GetCodecContext()->time_base.den;
 }
 
-bool VideoEncoder::AVCodecIsSupported(const QString& codec_name) {
+bool VideoEncoder::AVCodecIsSupported(const std::string& codec_name) {
 	// we have to break const correctness for compatibility with older ffmpeg versions
-	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.toUtf8().constData());
+	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.c_str());
 	if(codec == NULL)
 		return false;
 	if(!av_codec_is_encoder(codec))
@@ -112,23 +112,23 @@ bool VideoEncoder::AVCodecIsSupported(const QString& codec_name) {
 	return false;
 }
 
-void VideoEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<QString, QString> >& codec_options,
+void VideoEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<std::string, std::string> >& codec_options,
 								 unsigned int bit_rate, unsigned int width, unsigned int height, unsigned int frame_rate) {
 
 	if(width == 0 || height == 0) {
-		Logger::LogError("[VideoEncoder::PrepareStream] " + Logger::tr("Error: Width or height is zero!"));
+		Log::Error("[VideoEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is zero!")));
 		throw LibavException();
 	}
 	if(width > SSR_MAX_IMAGE_SIZE || height > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[VideoEncoder::PrepareStream] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Log::Error("[VideoEncoder::PrepareStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is too large, the maximum width and height is %1!")), {Log::Str(SSR_MAX_IMAGE_SIZE)}));
 		throw LibavException();
 	}
 	if(width % 2 != 0 || height % 2 != 0) {
-		Logger::LogError("[VideoEncoder::PrepareStream] " + Logger::tr("Error: Width or height is not an even number!"));
+		Log::Error("[VideoEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is not an even number!")));
 		throw LibavException();
 	}
 	if(frame_rate == 0) {
-		Logger::LogError("[VideoEncoder::PrepareStream] " + Logger::tr("Error: Frame rate is zero!"));
+		Log::Error("[VideoEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Frame rate is zero!")));
 		throw LibavException();
 	}
 
@@ -147,9 +147,9 @@ void VideoEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context
 	codec_context->thread_count = std::max(1, (int) std::thread::hardware_concurrency());
 
 	// parse options
-	QString pixel_format_name;
+	std::string pixel_format_name;
 	for(unsigned int i = 0; i < codec_options.size(); ++i) {
-		const QString &key = codec_options[i].first, &value = codec_options[i].second;
+		const std::string& key = codec_options[i].first, &value = codec_options[i].second;
 		if(key == "threads") {
 			codec_context->thread_count = ParseCodecOptionInt(key, value, 1, 100);
 		} else if(key == "qscale") {
@@ -171,21 +171,21 @@ void VideoEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context
 #endif
 #if !SSR_USE_AVCODEC_PRIVATE_PRESET
 		} else if(key == "preset") {
-			X264Preset(codec_context, value.toUtf8().constData());
+			X264Preset(codec_context, value.c_str());
 #endif
 		} else {
-			av_dict_set(options, key.toUtf8().constData(), value.toUtf8().constData(), 0);
+			av_dict_set(options, key.c_str(), value.c_str(), 0);
 		}
 	}
 
 	// choose the pixel format
 	codec_context->pix_fmt = AV_PIX_FMT_NONE;
 	for(unsigned int i = 0; i < SUPPORTED_PIXEL_FORMATS.size(); ++i) {
-		if(!pixel_format_name.isEmpty() && pixel_format_name != SUPPORTED_PIXEL_FORMATS[i].m_name)
+		if(!pixel_format_name.empty() && pixel_format_name != SUPPORTED_PIXEL_FORMATS[i].m_name)
 			continue;
 		if(!AVCodecSupportsPixelFormat(codec, SUPPORTED_PIXEL_FORMATS[i].m_format))
 			continue;
-		Logger::LogInfo("[VideoEncoder::PrepareStream] " + Logger::tr("Using pixel format %1.").arg(SUPPORTED_PIXEL_FORMATS[i].m_name));
+		Log::Info("[VideoEncoder::PrepareStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using pixel format %1.")), {Log::Str(SUPPORTED_PIXEL_FORMATS[i].m_name)}));
 		codec_context->pix_fmt = SUPPORTED_PIXEL_FORMATS[i].m_format;
 		if(SUPPORTED_PIXEL_FORMATS[i].m_is_yuv) {
 			codec_context->color_primaries = AVCOL_PRI_BT709;
@@ -199,7 +199,7 @@ void VideoEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context
 		break;
 	}
 	if(codec_context->pix_fmt == AV_PIX_FMT_NONE) {
-		Logger::LogError("[VideoEncoder::PrepareStream] " + Logger::tr("Error: The pixel format is not supported by the codec!"));
+		Log::Error("[VideoEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: The pixel format is not supported by the codec!")));
 		throw LibavException();
 	}
 
@@ -227,7 +227,7 @@ bool VideoEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	AVFrame *avframe = (frame == NULL)? NULL : frame->Release();
 	try {
 		if(avcodec_send_frame(GetCodecContext(), avframe) < 0) {
-			Logger::LogError("[VideoEncoder::EncodeFrame] " + Logger::tr("Error: Sending of video frame failed!"));
+			Log::Error("[VideoEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Sending of video frame failed!")));
 			throw LibavException();
 		}
 	} catch(...) {
@@ -248,7 +248,7 @@ bool VideoEncoder::EncodeFrame(AVFrameWrapper* frame) {
 		} else if(res == AVERROR_EOF) { // this is the end of the stream
 			return false;
 		} else {
-			Logger::LogError("[VideoEncoder::EncodeFrame] " + Logger::tr("Error: Receiving of video packet failed!"));
+			Log::Error("[VideoEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Receiving of video packet failed!")));
 			throw LibavException();
 		}
 	}
@@ -261,7 +261,7 @@ bool VideoEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	// encode the frame
 	int got_packet;
 	if(avcodec_encode_video2(GetCodecContext(), packet->GetPacket(), (frame == NULL)? NULL : frame->GetFrame(), &got_packet) < 0) {
-		Logger::LogError("[VideoEncoder::EncodeFrame] " + Logger::tr("Error: Encoding of video frame failed!"));
+		Log::Error("[VideoEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Encoding of video frame failed!")));
 		throw LibavException();
 	}
 
@@ -282,7 +282,7 @@ bool VideoEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	// encode the frame
 	int bytes_encoded = avcodec_encode_video(GetCodecContext(), m_temp_buffer.data(), m_temp_buffer.size(), (frame == NULL)? NULL : frame->GetFrame());
 	if(bytes_encoded < 0) {
-		Logger::LogError("[VideoEncoder::EncodeFrame] " + Logger::tr("Error: Encoding of video frame failed!"));
+		Log::Error("[VideoEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Encoding of video frame failed!")));
 		throw LibavException();
 	}
 

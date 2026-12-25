@@ -19,24 +19,36 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "BaseEncoder.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Muxer.hpp"
 
-int ParseCodecOptionInt(const QString& key, const QString& value, int min, int max, int multiply) {
-	bool parsed;
-	int value_int = value.toInt(&parsed);
+// accepts surrounding whitespace, rejects anything else (independent of the locale)
+template<typename T>
+static bool ParseNumber(const std::string& str, T& result) {
+	std::istringstream stream(str);
+	stream.imbue(std::locale::classic());
+	stream >> result;
+	if(stream.fail())
+		return false;
+	stream >> std::ws;
+	return stream.eof();
+}
+
+int ParseCodecOptionInt(const std::string& key, const std::string& value, int min, int max, int multiply) {
+	int value_int = 0;
+	bool parsed = ParseNumber(value, value_int);
 	if(!parsed) {
-		Logger::LogError("[ParseCodecOptionInt] " + Logger::tr("Error: Option '%1' could not be parsed!").arg(key));
+		Log::Error("[ParseCodecOptionInt] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Option '%1' could not be parsed!")), {Log::Str(key)}));
 		throw LibavException();
 	}
 	return clamp(value_int, min, max) * multiply;
 }
-double ParseCodecOptionDouble(const QString& key, const QString& value, double min, double max, double multiply) {
-	bool parsed;
-	double value_double = value.toDouble(&parsed);
+double ParseCodecOptionDouble(const std::string& key, const std::string& value, double min, double max, double multiply) {
+	double value_double = 0;
+	bool parsed = ParseNumber(value, value_double);
 	if(!parsed) {
-		Logger::LogError("[ParseCodecOptionDouble] " + Logger::tr("Error: Option '%1' could not be parsed!").arg(key));
+		Log::Error("[ParseCodecOptionDouble] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Option '%1' could not be parsed!")), {Log::Str(key)}));
 		throw LibavException();
 	}
 	return clamp(value_double, min, max) * multiply;
@@ -93,7 +105,7 @@ void BaseEncoder::StopThread() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[BaseEncoder::~BaseEncoder] " + Logger::tr("Stopping encoder thread ..."));
+		Log::Info("[BaseEncoder::~BaseEncoder] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping encoder thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -161,7 +173,7 @@ void BaseEncoder::Init(AVCodec* codec, AVDictionary** options) {
 
 	// open codec
 	if(avcodec_open2(m_codec_context, codec, options) < 0) {
-		Logger::LogError("[BaseEncoder::Init] " + Logger::tr("Error: Can't open codec!"));
+		Log::Error("[BaseEncoder::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open codec!")));
 		throw LibavException();
 	}
 	m_codec_opened = true;
@@ -169,7 +181,7 @@ void BaseEncoder::Init(AVCodec* codec, AVDictionary** options) {
 	// show a warning for every option that wasn't recognized
 	AVDictionaryEntry *t = NULL;
 	while((t = av_dict_get(*options, "", t, AV_DICT_IGNORE_SUFFIX)) != NULL) {
-		Logger::LogWarning("[BaseEncoder::Init] " + Logger::tr("Warning: Codec option '%1' was not recognised!").arg(t->key));
+		Log::Warning("[BaseEncoder::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Codec option '%1' was not recognised!")), {Log::Str(t->key)}));
 	}
 
 }
@@ -189,7 +201,7 @@ void BaseEncoder::EncoderThread() {
 
 	try {
 
-		Logger::LogInfo("[BaseEncoder::EncoderThread] " + Logger::tr("Encoder thread started."));
+		Log::Info("[BaseEncoder::EncoderThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Encoder thread started.")));
 
 		// normal encoding
 		while(!m_should_stop) {
@@ -218,7 +230,7 @@ void BaseEncoder::EncoderThread() {
 
 		// flush the encoder
 		if(!m_should_stop && (m_codec_context->codec->capabilities & AV_CODEC_CAP_DELAY)) {
-			Logger::LogInfo("[BaseEncoder::EncoderThread] " + Logger::tr("Flushing encoder ..."));
+			Log::Info("[BaseEncoder::EncoderThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Flushing encoder ...")));
 			while(!m_should_stop) {
 				if(!EncodeFrame(NULL)) {
 					break;
@@ -229,14 +241,14 @@ void BaseEncoder::EncoderThread() {
 		// tell the others that we're done
 		m_is_done = true;
 
-		Logger::LogInfo("[BaseEncoder::EncoderThread] " + Logger::tr("Encoder thread stopped."));
+		Log::Info("[BaseEncoder::EncoderThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Encoder thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[BaseEncoder::EncoderThread] " + Logger::tr("Exception '%1' in encoder thread.").arg(e.what()));
+		Log::Error("[BaseEncoder::EncoderThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in encoder thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[BaseEncoder::EncoderThread] " + Logger::tr("Unknown exception in encoder thread."));
+		Log::Error("[BaseEncoder::EncoderThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in encoder thread.")));
 	}
 
 	// always end the stream, even if there was an error, otherwise the muxer will wait forever

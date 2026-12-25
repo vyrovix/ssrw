@@ -49,7 +49,7 @@ private:
 	static constexpr double NOPTS_DOUBLE = -std::numeric_limits<double>::max();
 
 private:
-	QString m_container_name, m_output_file;
+	std::string m_container_name, m_output_file;
 
 	AVFormatContext *m_format_context;
 	bool m_started;
@@ -61,13 +61,13 @@ private:
 	std::atomic<bool> m_is_done, m_error_occurred;
 
 public:
-	Muxer(const QString& container_name, const QString& output_file);
+	Muxer(const std::string& container_name, const std::string& output_file);
 	~Muxer();
 
 	// Adds a video or audio encoder.
-	VideoEncoder* AddVideoEncoder(const QString& codec_name, const std::vector<std::pair<QString, QString> >& codec_options, unsigned int bit_rate,
+	VideoEncoder* AddVideoEncoder(const std::string& codec_name, const std::vector<std::pair<std::string, std::string> >& codec_options, unsigned int bit_rate,
 								  unsigned int width, unsigned int height, unsigned int frame_rate);
-	AudioEncoder* AddAudioEncoder(const QString& codec_name, const std::vector<std::pair<QString, QString> >& codec_options, unsigned int bit_rate,
+	AudioEncoder* AddAudioEncoder(const std::string& codec_name, const std::vector<std::pair<std::string, std::string> >& codec_options, unsigned int bit_rate,
 								  unsigned int channels, unsigned int sample_rate);
 
 	// Starts the muxer. You can't create new encoders after calling this function.
@@ -94,7 +94,7 @@ public:
 	inline bool HasErrorOccurred() { return m_error_occurred; }
 
 public:
-	inline QString GetOutputFile() { return m_output_file; }
+	inline std::string GetOutputFile() { return m_output_file; }
 
 public: // internal
 
@@ -114,7 +114,7 @@ private:
 	void Init();
 	void Free();
 
-	AVCodec* FindCodec(const QString& codec_name);
+	AVCodec* FindCodec(const std::string& codec_name);
 	AVStream* AddStream(AVCodec* codec, AVCodecContext** codec_context);
 
 	void MuxerThread();

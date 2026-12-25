@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "SSRVideoStreamWatcher.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 #include <dirent.h>
 #include <signal.h>
@@ -91,7 +91,7 @@ void SSRVideoStreamWatcher::Init() {
 	// create channel directory (permissions may be wrong because of umask, fix this later)
 	if(mkdir(m_channel_directory.c_str(), (m_relax_permissions)? 0777 : 0700) == -1) {
 		if(errno != EEXIST) { // does the directory already exist?
-			Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't create channel directory!"));
+			Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't create channel directory!")));
 			throw SSRStreamException();
 		}
 	}
@@ -99,22 +99,22 @@ void SSRVideoStreamWatcher::Init() {
 	// directory already exists, check ownership and permissions
 	struct stat statinfo;
 	if(lstat(m_channel_directory.c_str(), &statinfo) == -1) {
-		Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't stat channel directory!"));
+		Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't stat channel directory!")));
 		throw SSRStreamException();
 	}
 	if(!S_ISDIR(statinfo.st_mode) || S_ISLNK(statinfo.st_mode)) {
-		Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Channel directory is not a regular directory!"));
+		Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Channel directory is not a regular directory!")));
 		throw SSRStreamException();
 	}
 	if(statinfo.st_uid == geteuid()) {
 		if(chmod(m_channel_directory.c_str(), (m_relax_permissions)? 0777 : 0700) == -1) {
-			Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't set channel directory mode!"));
+			Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set channel directory mode!")));
 			throw SSRStreamException();
 		}
 	} else {
 		if(!m_relax_permissions) {
-			Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Channel directory is owned by a different user! "
-																			"Choose a different channel name, or enable relaxed file permissions to use it anyway."));
+			Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Channel directory is owned by a different user! "
+																			"Choose a different channel name, or enable relaxed file permissions to use it anyway.")));
 			throw SSRStreamException();
 		}
 	}
@@ -123,13 +123,13 @@ void SSRVideoStreamWatcher::Init() {
 	// initialize inotify
 	m_fd_notify = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
 	if(m_fd_notify == -1) {
-		Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't initialize inotify!", "don't translate 'inotify'"));
+		Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't initialize inotify!"), "don't translate 'inotify'"));
 		throw SSRStreamException();
 	}
 
 	// watch channel directory
 	if(inotify_add_watch(m_fd_notify, m_channel_directory.c_str(), IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) == -1) {
-		Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't watch channel directory!"));
+		Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't watch channel directory!")));
 		throw SSRStreamException();
 	}
 #endif
@@ -141,7 +141,7 @@ void SSRVideoStreamWatcher::Init() {
 		// open directory
 		dir = opendir(m_channel_directory.c_str());
 		if(dir == NULL) {
-			Logger::LogError("[SSRVideoStreamWatcher::Init] " + Logger::tr("Error: Can't open channel directory!"));
+			Log::Error("[SSRVideoStreamWatcher::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open channel directory!")));
 			throw SSRStreamException();
 		}
 
@@ -159,7 +159,7 @@ void SSRVideoStreamWatcher::Init() {
 				continue;
 
 			// add the stream
-			Logger::LogInfo("[SSRVideoStreamWatcher::Init] " + Logger::tr("Added pre-existing stream %1.").arg(d->d_name));
+			Log::Info("[SSRVideoStreamWatcher::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Added pre-existing stream %1.")), {Log::Str(d->d_name)}));
 			m_streams.push_back(stream);
 
 		}
@@ -194,7 +194,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 	// find out how much we can read
 	int len;
 	if(ioctl(m_fd_notify, FIONREAD, &len) == -1) {
-		Logger::LogError("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Error: Can't get read length from inotify!", "don't translate 'inotify'"));
+		Log::Error("[SSRVideoStreamWatcher::GetChanges] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get read length from inotify!"), "don't translate 'inotify'"));
 		throw SSRStreamException();
 	}
 	if(len > 0) {
@@ -202,7 +202,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 		// read all the changes
 		std::vector<char> buffer(len);
 		if(read(m_fd_notify, buffer.data(), buffer.size()) != (ssize_t) buffer.size()) {
-			Logger::LogError("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Error: Can't read from inotify!", "don't translate 'inotify'"));
+			Log::Error("[SSRVideoStreamWatcher::GetChanges] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't read from inotify!"), "don't translate 'inotify'"));
 			throw SSRStreamException();
 		}
 
@@ -212,7 +212,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 
 			// read the event structure
 			if(buffer.size() - pos < sizeof(inotify_event)) {
-				Logger::LogError("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Error: Received partial event from inotify!", "don't translate 'inotify'"));
+				Log::Error("[SSRVideoStreamWatcher::GetChanges] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Received partial event from inotify!"), "don't translate 'inotify'"));
 				throw SSRStreamException();
 			}
 			inotify_event *event = (inotify_event*) (buffer.data() + pos);
@@ -224,7 +224,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 
 			// read the name
 			if(buffer.size() - pos < event->len) {
-				Logger::LogError("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Error: Received partial name from inotify!", "don't translate 'inotify'"));
+				Log::Error("[SSRVideoStreamWatcher::GetChanges] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Received partial name from inotify!"), "don't translate 'inotify'"));
 				throw SSRStreamException();
 			}
 			std::string name(buffer.data() + pos); // the name may be padded with null bytes that should be ignored
@@ -238,7 +238,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 			// handle events
 			if(event->mask & (IN_CREATE | IN_MOVED_TO)) {
 				if(std::find(m_streams.begin(), m_streams.end(), stream) == m_streams.end()) {
-					Logger::LogInfo("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Added stream %1.").arg(QString::fromStdString(stream.m_stream_name)));
+					Log::Info("[SSRVideoStreamWatcher::GetChanges] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Added stream %1.")), {Log::Str(stream.m_stream_name)}));
 					m_streams.push_back(stream);
 					add_callback(stream, userdata);
 				}
@@ -246,7 +246,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 			if(event->mask & (IN_DELETE | IN_MOVED_FROM)) {
 				auto p = std::find(m_streams.begin(), m_streams.end(), stream);
 				if(p != m_streams.end()) {
-					Logger::LogInfo("[SSRVideoStreamWatcher::GetChanges] " + Logger::tr("Removed stream %1.").arg(QString::fromStdString(stream.m_stream_name)));
+					Log::Info("[SSRVideoStreamWatcher::GetChanges] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Removed stream %1.")), {Log::Str(stream.m_stream_name)}));
 					size_t index =  p - m_streams.begin();
 					m_streams.erase(p);
 					remove_callback(stream, index, userdata);
@@ -272,7 +272,7 @@ void SSRVideoStreamWatcher::HandleChanges(AddCallback add_callback, RemoveCallba
 		}
 		std::string filename = m_channel_directory + "/video-" + m_streams[j].m_stream_name;
 		unlink(filename.c_str());
-		Logger::LogInfo("[SSRVideoStreamWatcher::Init] " + Logger::tr("Deleted abandoned stream %1.").arg(QString::fromStdString(m_streams[j].m_stream_name)));
+		Log::Info("[SSRVideoStreamWatcher::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Deleted abandoned stream %1.")), {Log::Str(m_streams[j].m_stream_name)}));
 
 		// remove the stream
 		SSRVideoStream stream = m_streams[j];

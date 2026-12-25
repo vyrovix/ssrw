@@ -19,13 +19,13 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "Muxer.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "BaseEncoder.hpp"
 #include "VideoEncoder.hpp"
 #include "AudioEncoder.hpp"
 
-Muxer::Muxer(const QString& container_name, const QString& output_file) {
+Muxer::Muxer(const std::string& container_name, const std::string& output_file) {
 
 	m_container_name = container_name;
 	m_output_file = output_file;
@@ -67,14 +67,14 @@ Muxer::~Muxer() {
 	if(m_started) {
 
 		// stop the encoders
-		Logger::LogInfo("[Muxer::~Muxer] " + Logger::tr("Stopping encoders ..."));
+		Log::Info("[Muxer::~Muxer] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping encoders ...")));
 		for(unsigned int i = 0; i < m_format_context->nb_streams; ++i) {
 			m_encoders[i]->Stop(); // no deadlock: nothing in Muxer is locked in this thread (and BaseEncoder::Stop is lock-free, but that could change)
 		}
 
 		// wait for the thread to stop
 		if(m_thread.joinable()) {
-			Logger::LogInfo("[Muxer::~Muxer] " + Logger::tr("Waiting for muxer thread to stop ..."));
+			Log::Info("[Muxer::~Muxer] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Waiting for muxer thread to stop ...")));
 			m_thread.join();
 		}
 
@@ -85,7 +85,7 @@ Muxer::~Muxer() {
 
 }
 
-VideoEncoder* Muxer::AddVideoEncoder(const QString& codec_name, const std::vector<std::pair<QString, QString> >& codec_options,
+VideoEncoder* Muxer::AddVideoEncoder(const std::string& codec_name, const std::vector<std::pair<std::string, std::string> >& codec_options,
 									 unsigned int bit_rate, unsigned int width, unsigned int height, unsigned int frame_rate) {
 	AVCodec *codec = FindCodec(codec_name);
 	AVCodecContext *codec_context = NULL;
@@ -97,7 +97,7 @@ VideoEncoder* Muxer::AddVideoEncoder(const QString& codec_name, const std::vecto
 		m_encoders[stream->index] = encoder = new VideoEncoder(this, stream, codec_context, codec, &options);
 #if SSR_USE_AVSTREAM_CODECPAR
 		if(avcodec_parameters_from_context(stream->codecpar, codec_context) < 0) {
-			Logger::LogError("[Muxer::AddVideoEncoder] " + Logger::tr("Error: Can't copy parameters to stream!"));
+			Log::Error("[Muxer::AddVideoEncoder] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't copy parameters to stream!")));
 			throw LibavException();
 		}
 #endif
@@ -109,7 +109,7 @@ VideoEncoder* Muxer::AddVideoEncoder(const QString& codec_name, const std::vecto
 	return encoder;
 }
 
-AudioEncoder* Muxer::AddAudioEncoder(const QString& codec_name, const std::vector<std::pair<QString, QString> >& codec_options,
+AudioEncoder* Muxer::AddAudioEncoder(const std::string& codec_name, const std::vector<std::pair<std::string, std::string> >& codec_options,
 									 unsigned int bit_rate, unsigned int channels, unsigned int sample_rate) {
 	AVCodec *codec = FindCodec(codec_name);
 	AVCodecContext *codec_context = NULL;
@@ -121,7 +121,7 @@ AudioEncoder* Muxer::AddAudioEncoder(const QString& codec_name, const std::vecto
 		m_encoders[stream->index] = encoder = new AudioEncoder(this, stream, codec_context, codec, &options);
 #if SSR_USE_AVSTREAM_CODECPAR
 		if(avcodec_parameters_from_context(stream->codecpar, codec_context) < 0) {
-			Logger::LogError("[Muxer::AddAudioEncoder] " + Logger::tr("Error: Can't copy parameters to stream!"));
+			Log::Error("[Muxer::AddAudioEncoder] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't copy parameters to stream!")));
 			throw LibavException();
 		}
 #endif
@@ -143,7 +143,7 @@ void Muxer::Start() {
 
 	// write header
 	if(avformat_write_header(m_format_context, NULL) != 0) {
-		Logger::LogError("[Muxer::Start] " + Logger::tr("Error: Can't write header!", "Don't translate 'header'"));
+		Log::Error("[Muxer::Start] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't write header!"), "Don't translate 'header'"));
 		throw LibavException();
 	}
 
@@ -154,7 +154,7 @@ void Muxer::Start() {
 
 void Muxer::Finish() {
 	assert(m_started);
-	Logger::LogInfo("[Muxer::Finish] " + Logger::tr("Finishing encoders ..."));
+	Log::Info("[Muxer::Finish] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Finishing encoders ...")));
 	for(unsigned int i = 0; i < m_format_context->nb_streams; ++i) {
 		assert(m_encoders[i] != NULL);
 		m_encoders[i]->Finish(); // no deadlock: nothing in Muxer is locked in this thread (and BaseEncoder::Finish is lock-free, but that could change)
@@ -195,26 +195,26 @@ void Muxer::Init() {
 
 	// get the format we want (this is just a pointer, we don't have to free this)
 	// we have to break const correctness for compatibility with older ffmpeg versions
-	AVOutputFormat *format = (AVOutputFormat*) av_guess_format(m_container_name.toUtf8().constData(), NULL, NULL);
+	AVOutputFormat *format = (AVOutputFormat*) av_guess_format(m_container_name.c_str(), NULL, NULL);
 	if(format == NULL) {
-		Logger::LogError("[Muxer::Init] " + Logger::tr("Error: Can't find chosen output format!"));
+		Log::Error("[Muxer::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't find chosen output format!")));
 		throw LibavException();
 	}
 
-	Logger::LogInfo("[Muxer::Init] " + Logger::tr("Using format %1 (%2).").arg(format->name).arg(format->long_name));
+	Log::Info("[Muxer::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using format %1 (%2).")), {Log::Str(format->name), Log::Str(format->long_name)}));
 
 	// allocate format context
 	// ffmpeg probably wants us to use avformat_alloc_output_context2 instead, but libav doesn't have it and I can't figure out why it's needed anyway
 	m_format_context = avformat_alloc_context();
 	if(m_format_context == NULL) {
-		Logger::LogError("[Muxer::Init] " + Logger::tr("Error: Can't allocate format context!"));
+		Log::Error("[Muxer::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't allocate format context!")));
 		throw LibavException();
 	}
 	m_format_context->oformat = format;
 
 	// open file
-	if(avio_open(&m_format_context->pb, QFile::encodeName(m_output_file).constData(), AVIO_FLAG_WRITE) < 0) {
-		Logger::LogError("[Muxer::Init] " + Logger::tr("Error: Can't open output file!"));
+	if(avio_open(&m_format_context->pb, m_output_file.c_str(), AVIO_FLAG_WRITE) < 0) {
+		Log::Error("[Muxer::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open output file!")));
 		throw LibavException();
 	}
 
@@ -227,7 +227,7 @@ void Muxer::Free() {
 		if(m_started) {
 			if(av_write_trailer(m_format_context) != 0) {
 				// we can't throw exceptions here because this is called from the destructor
-				Logger::LogError("[Muxer::Free] " + Logger::tr("Error: Can't write trailer, continuing anyway.", "Don't translate 'trailer'"));
+				Log::Error("[Muxer::Free] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't write trailer, continuing anyway."), "Don't translate 'trailer'"));
 			}
 			m_started = false;
 		}
@@ -262,11 +262,11 @@ void Muxer::Free() {
 	}
 }
 
-AVCodec* Muxer::FindCodec(const QString& codec_name) {
+AVCodec* Muxer::FindCodec(const std::string& codec_name) {
 	// we have to break const correctness for compatibility with older ffmpeg versions
-	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.toUtf8().constData());
+	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.c_str());
 	if(codec == NULL) {
-		Logger::LogError("[Muxer::FindCodec] " + Logger::tr("Error: Can't find codec!"));
+		Log::Error("[Muxer::FindCodec] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't find codec!")));
 		throw LibavException();
 	}
 	return codec;
@@ -276,7 +276,7 @@ AVStream* Muxer::AddStream(AVCodec* codec, AVCodecContext** codec_context) {
 	assert(!m_started);
 	assert(m_format_context->nb_streams < MUXER_MAX_STREAMS);
 
-	Logger::LogInfo("[Muxer::AddStream] " + Logger::tr("Using codec %1 (%2).").arg(codec->name).arg(codec->long_name));
+	Log::Info("[Muxer::AddStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using codec %1 (%2).")), {Log::Str(codec->name), Log::Str(codec->long_name)}));
 
 	// create a new stream
 #if SSR_USE_AVSTREAM_CODECPAR
@@ -287,14 +287,14 @@ AVStream* Muxer::AddStream(AVCodec* codec, AVCodecContext** codec_context) {
 	AVStream *stream = av_new_stream(m_format_context, m_format_context->nb_streams);
 #endif
 	if(stream == NULL) {
-		Logger::LogError("[Muxer::AddStream] " + Logger::tr("Error: Can't create new stream!"));
+		Log::Error("[Muxer::AddStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't create new stream!")));
 		throw LibavException();
 	}
 	assert(stream->index == (int) m_format_context->nb_streams - 1);
 #if SSR_USE_AVSTREAM_CODECPAR
 	*codec_context = avcodec_alloc_context3(codec);
 	if(*codec_context == NULL) {
-		Logger::LogError("[Muxer::AddStream] " + Logger::tr("Error: Can't create new codec context!"));
+		Log::Error("[Muxer::AddStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't create new codec context!")));
 		throw LibavException();
 	}
 #else
@@ -306,7 +306,7 @@ AVStream* Muxer::AddStream(AVCodec* codec, AVCodecContext** codec_context) {
 #if !SSR_USE_AVFORMAT_NEW_STREAM
 	// initialize the codec context (only needed for old API)
 	if(avcodec_get_context_defaults3(*codec_context, codec) < 0) {
-		Logger::LogError("[Muxer::AddStream] " + Logger::tr("Error: Can't get codec context defaults!"));
+		Log::Error("[Muxer::AddStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get codec context defaults!")));
 		throw LibavException();
 	}
 	(*codec_context)->codec_id = codec->id;
@@ -319,7 +319,7 @@ AVStream* Muxer::AddStream(AVCodec* codec, AVCodecContext** codec_context) {
 
 	// if the codec is experimental, allow it
 	if(codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) {
-		Logger::LogWarning("[Muxer::AddStream] " + Logger::tr("Warning: This codec is considered experimental by libav/ffmpeg."));
+		Log::Warning("[Muxer::AddStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: This codec is considered experimental by libav/ffmpeg.")));
 		(*codec_context)->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
 	}
 
@@ -335,7 +335,7 @@ AVStream* Muxer::AddStream(AVCodec* codec, AVCodecContext** codec_context) {
 void Muxer::MuxerThread() {
 	try {
 
-		Logger::LogInfo("[Muxer::MuxerThread] " + Logger::tr("Muxer thread started."));
+		Log::Info("[Muxer::MuxerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Muxer thread started.")));
 
 		double total_time = 0.0;
 
@@ -395,7 +395,7 @@ void Muxer::MuxerThread() {
 
 			// write the packet (again, why does libav/ffmpeg call this a frame?)
 			if(av_interleaved_write_frame(m_format_context, packet->GetPacket()) != 0) {
-				Logger::LogError("[Muxer::MuxerThread] " + Logger::tr("Error: Can't write frame to muxer!"));
+				Log::Error("[Muxer::MuxerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't write frame to muxer!")));
 				throw LibavException();
 			}
 
@@ -423,13 +423,13 @@ void Muxer::MuxerThread() {
 		// tell the others that we're done
 		m_is_done = true;
 
-		Logger::LogInfo("[Muxer::MuxerThread] " + Logger::tr("Muxer thread stopped."));
+		Log::Info("[Muxer::MuxerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Muxer thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[Muxer::MuxerThread] " + Logger::tr("Exception '%1' in muxer thread.").arg(e.what()));
+		Log::Error("[Muxer::MuxerThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in muxer thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[Muxer::MuxerThread] " + Logger::tr("Unknown exception in muxer thread."));
+		Log::Error("[Muxer::MuxerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in muxer thread.")));
 	}
 }

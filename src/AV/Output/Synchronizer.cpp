@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "Synchronizer.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "CommandLineOptions.hpp"
 #include "OutputManager.hpp"
 #include "OutputSettings.hpp"
@@ -222,7 +222,7 @@ Synchronizer::~Synchronizer() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[Synchronizer::~Synchronizer] " + Logger::tr("Stopping synchronizer thread ..."));
+		Log::Info("[Synchronizer::~Synchronizer] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping synchronizer thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -343,7 +343,7 @@ void Synchronizer::ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame
 	// check the timestamp
 	if(timestamp < videolock->m_last_timestamp) {
 		if(timestamp < videolock->m_last_timestamp - 10000)
-			Logger::LogWarning("[Synchronizer::ReadVideoFrame] " + Logger::tr("Warning: Received video frame with non-monotonic timestamp."));
+			Log::Warning("[Synchronizer::ReadVideoFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Received video frame with non-monotonic timestamp.")));
 		timestamp = videolock->m_last_timestamp;
 	}
 
@@ -370,7 +370,7 @@ void Synchronizer::ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame
 		if(lock->m_segment_audio_started) {
 			if(lock->m_warn_drop_video) {
 				lock->m_warn_drop_video = false;
-				Logger::LogWarning("[Synchronizer::ReadVideoFrame] " + Logger::tr("Warning: Video buffer overflow, some frames will be lost. The audio input seems to be too slow."));
+				Log::Warning("[Synchronizer::ReadVideoFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Video buffer overflow, some frames will be lost. The audio input seems to be too slow.")));
 			}
 			return;
 		} else {
@@ -435,7 +435,7 @@ void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSam
 	// check the timestamp
 	if(timestamp < audiolock->m_last_timestamp) {
 		if(timestamp < audiolock->m_last_timestamp - 10000)
-			Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Received audio samples with non-monotonic timestamp."));
+			Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Received audio samples with non-monotonic timestamp.")));
 		timestamp = audiolock->m_last_timestamp;
 	}
 
@@ -460,13 +460,13 @@ void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSam
 	// if there are too many audio samples, drop some of them (unlikely unless you use PulseAudio)
 	if(current_drift > DRIFT_ERROR_THRESHOLD && !audiolock->m_drop_samples) {
 		audiolock->m_drop_samples = true;
-		Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Too many audio samples, dropping samples to keep the audio in sync with the video."));
+		Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Too many audio samples, dropping samples to keep the audio in sync with the video.")));
 	}
 
 	// if there are not enough audio samples, insert zeros
 	if(current_drift < -DRIFT_ERROR_THRESHOLD && !audiolock->m_insert_samples) {
 		audiolock->m_insert_samples = true;
-		Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Not enough audio samples, inserting silence to keep the audio in sync with the video."));
+		Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Not enough audio samples, inserting silence to keep the audio in sync with the video.")));
 	}
 
 	// reset filter and recalculate drift if necessary
@@ -534,11 +534,11 @@ void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSam
 	audiolock->m_average_drift = clamp(audiolock->m_average_drift + DRIFT_CORRECTION_I * current_drift * drift_correction_dt, -0.5, 0.5);
 	if(audiolock->m_average_drift < -0.02 && audiolock->m_warn_desync) {
 		audiolock->m_warn_desync = false;
-		Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Audio input is more than 2% too slow!"));
+		Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Audio input is more than 2% too slow!")));
 	}
 	if(audiolock->m_average_drift > 0.02 && audiolock->m_warn_desync) {
 		audiolock->m_warn_desync = false;
-		Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Audio input is more than 2% too fast!"));
+		Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Audio input is more than 2% too fast!")));
 	}
 	double length = (double) sample_count / (double) sample_rate;
 	double drift_correction = clamp(DRIFT_CORRECTION_P * current_drift + audiolock->m_average_drift, -0.5, 0.5) * fmin(1.0, DRIFT_MAX_BLOCK / length);
@@ -577,8 +577,8 @@ void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSam
 	// avoid memory problems by limiting the audio buffer size
 	if(lock->m_audio_buffer.GetSize() / m_output_format->m_audio_channels >= MAX_AUDIO_SAMPLES_BUFFERED) {
 		if(lock->m_segment_video_started) {
-			Logger::LogWarning("[Synchronizer::ReadAudioSamples] " + Logger::tr("Warning: Audio buffer overflow, starting new segment to keep the audio in sync with the video "
-																				"(some video and/or audio may be lost). The video input seems to be too slow."));
+			Log::Warning("[Synchronizer::ReadAudioSamples] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Audio buffer overflow, starting new segment to keep the audio in sync with the video "
+																				"(some video and/or audio may be lost). The video input seems to be too slow.")));
 			NewSegment(lock.get());
 		} else {
 			// If the video hasn't started yet, it makes more sense to drop the oldest samples.
@@ -613,7 +613,7 @@ void Synchronizer::ReadAudioHole() {
 	if(audiolock->m_first_timestamp != (int64_t) AV_NOPTS_VALUE) {
 		audiolock->m_average_drift = 0.0;
 		if(!audiolock->m_drop_samples || !audiolock->m_insert_samples) {
-			Logger::LogWarning("[Synchronizer::ReadAudioHole] " + Logger::tr("Warning: Received hole in audio stream, inserting silence to keep the audio in sync with the video."));
+			Log::Warning("[Synchronizer::ReadAudioHole] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Received hole in audio stream, inserting silence to keep the audio in sync with the video.")));
 			audiolock->m_drop_samples = true; // because PulseAudio is weird
 			audiolock->m_insert_samples = true;
 		}
@@ -731,7 +731,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 		while(lock->m_segment_video_accumulated_delay >= delay_time_per_frame && lock->m_video_pts < segment_stop_video_pts) {
 			lock->m_segment_video_accumulated_delay -= delay_time_per_frame;
 			lock->m_video_pts += 1;
-			//Logger::LogInfo("[Synchronizer::FlushVideoBuffer] Delay [" + QString::number(lock->m_video_pts - 1) + "] acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
+			//Log::Info("[Synchronizer::FlushVideoBuffer] Delay [" + QString::number(lock->m_video_pts - 1) + "] acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
 		}
 
 		// insert duplicate frames if needed, up to either the next frame or the segment end
@@ -751,7 +751,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 				// send the frame to the encoder
 				lock->m_segment_video_accumulated_delay = std::max((int64_t) 0, lock->m_segment_video_accumulated_delay - m_max_frames_skipped * delay_time_per_frame);
 				lock->m_video_pts = duplicate_frame->GetFrame()->pts + 1;
-				//Logger::LogInfo("[Synchronizer::FlushVideoBuffer] Encoded video frame [" + QString::number(duplicate_frame->GetFrame()->pts) + "] (duplicate) acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
+				//Log::Info("[Synchronizer::FlushVideoBuffer] Encoded video frame [" + QString::number(duplicate_frame->GetFrame()->pts) + "] (duplicate) acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
 				m_output_manager->AddVideoFrame(std::move(duplicate_frame));
 				lock->m_segment_video_accumulated_delay += m_output_manager->GetVideoFrameDelay();
 
@@ -770,7 +770,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 
 		// if the frame is too early, drop it
 		if(frame->GetFrame()->pts < lock->m_video_pts) {
-			//Logger::LogInfo("[Synchronizer::FlushVideoBuffer] Dropped video frame [" + QString::number(frame->GetFrame()->pts) + "] acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
+			//Log::Info("[Synchronizer::FlushVideoBuffer] Dropped video frame [" + QString::number(frame->GetFrame()->pts) + "] acc " + QString::number(lock->m_segment_video_accumulated_delay) + ".");
 			continue;
 		}
 
@@ -787,7 +787,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 		// send the frame to the encoder
 		lock->m_segment_video_accumulated_delay = std::max((int64_t) 0, lock->m_segment_video_accumulated_delay - (frame->GetFrame()->pts - lock->m_video_pts) * delay_time_per_frame);
 		lock->m_video_pts = frame->GetFrame()->pts + 1;
-		//Logger::LogInfo("[Synchronizer::FlushBuffers] Encoded video frame [" + QString::number(frame->GetFrame()->pts) + "].");
+		//Log::Info("[Synchronizer::FlushBuffers] Encoded video frame [" + QString::number(frame->GetFrame()->pts) + "].");
 		m_output_manager->AddVideoFrame(std::move(frame));
 		lock->m_segment_video_accumulated_delay += m_output_manager->GetVideoFrameDelay();
 
@@ -901,7 +901,7 @@ void Synchronizer::FlushAudioBuffer(Synchronizer::SharedData* lock, int64_t segm
 				}
 				lock->m_partial_audio_frame_samples = 0;
 
-				//Logger::LogInfo("[Synchronizer::FlushAudioBuffer] Encoded audio frame [" + QString::number(lock->m_partial_audio_frame->pts) + "].");
+				//Log::Info("[Synchronizer::FlushAudioBuffer] Encoded audio frame [" + QString::number(lock->m_partial_audio_frame->pts) + "].");
 				m_output_manager->AddAudioFrame(std::move(audio_frame));
 			}
 
@@ -914,7 +914,7 @@ void Synchronizer::FlushAudioBuffer(Synchronizer::SharedData* lock, int64_t segm
 void Synchronizer::SynchronizerThread() {
 	try {
 
-		Logger::LogInfo("[Synchronizer::SynchronizerThread] " + Logger::tr("Synchronizer thread started."));
+		Log::Info("[Synchronizer::SynchronizerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Synchronizer thread started.")));
 
 		while(!m_should_stop) {
 
@@ -936,13 +936,13 @@ void Synchronizer::SynchronizerThread() {
 
 		}
 
-		Logger::LogInfo("[Synchronizer::SynchronizerThread] " + Logger::tr("Synchronizer thread stopped."));
+		Log::Info("[Synchronizer::SynchronizerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Synchronizer thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[Synchronizer::SynchronizerThread] " + Logger::tr("Exception '%1' in synchronizer thread.").arg(e.what()));
+		Log::Error("[Synchronizer::SynchronizerThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in synchronizer thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[Synchronizer::SynchronizerThread] " + Logger::tr("Unknown exception in synchronizer thread."));
+		Log::Error("[Synchronizer::SynchronizerThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in synchronizer thread.")));
 	}
 }

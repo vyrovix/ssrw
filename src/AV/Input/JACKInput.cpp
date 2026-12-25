@@ -23,7 +23,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "SampleCast.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 #if SSR_USE_JACK_METADATA
 #include <jack/metadata.h>
@@ -56,7 +56,7 @@ JACKInput::~JACKInput() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[JACKInput::~JACKInput] " + Logger::tr("Stopping input thread ..."));
+		Log::Info("[JACKInput::~JACKInput] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping input thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -72,7 +72,7 @@ void JACKInput::Init() {
 
 	m_jack_client = jack_client_open("SimpleScreenRecorder", JackNoStartServer, NULL);
 	if(m_jack_client == NULL) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not connect to JACK!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not connect to JACK!")));
 		throw JACKException();
 	}
 
@@ -81,7 +81,7 @@ void JACKInput::Init() {
 		std::string port_name = "in_" + NumToString(i + 1);
 		m_jack_ports[i] = jack_port_register(m_jack_client, port_name.c_str(), JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
 		if(m_jack_ports[i] == NULL) {
-			Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not create JACK port!"));
+			Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not create JACK port!")));
 			throw JACKException();
 		}
 	}
@@ -97,24 +97,24 @@ void JACKInput::Init() {
 #endif
 
 	if(jack_set_process_callback(m_jack_client, ProcessCallback, this) != 0) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not set JACK process callback!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not set JACK process callback!")));
 		throw JACKException();
 	}
 	if(jack_set_sample_rate_callback(m_jack_client, SampleRateCallback, this) != 0) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not set JACK sample rate callback!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not set JACK sample rate callback!")));
 		throw JACKException();
 	}
 	if(jack_set_xrun_callback(m_jack_client, XRunCallback, this) != 0) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not set JACK xrun callback!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not set JACK xrun callback!")));
 		throw JACKException();
 	}
 	if(jack_set_port_connect_callback(m_jack_client, PortConnectCallback, this) != 0) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not set JACK port connect callback!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not set JACK port connect callback!")));
 		throw JACKException();
 	}
 
 	if(jack_activate(m_jack_client) != 0) {
-		Logger::LogError("[JACKInput::Init] " + Logger::tr("Error: Could not activate JACK client!"));
+		Log::Error("[JACKInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not activate JACK client!")));
 		throw JACKException();
 	}
 
@@ -122,8 +122,7 @@ void JACKInput::Init() {
 		std::string port_name_full = std::string(jack_get_client_name(m_jack_client)) + ":in_" + NumToString(i + 1);
 		if(m_connect_system_capture) {
 			std::string capture_name = "system:capture_" + NumToString(i + 1);
-			Logger::LogInfo("[JACKInput::Init] " + Logger::tr("Connecting port %1 to %2.")
-							.arg(QString::fromStdString(capture_name)).arg(QString::fromStdString(port_name_full)));
+			Log::Info("[JACKInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Connecting port %1 to %2.")), {Log::Str(capture_name), Log::Str(port_name_full)}));
 			jack_connect(m_jack_client, capture_name.c_str(), port_name_full.c_str());
 		}
 		if(m_connect_system_playback) {
@@ -133,8 +132,7 @@ void JACKInput::Init() {
 				const char **connected_ports = jack_port_get_all_connections(m_jack_client, port);
 				if(connected_ports != NULL) {
 					for(const char **p = connected_ports; *p != NULL; ++p) {
-						Logger::LogInfo("[JACKInput::Init] " + Logger::tr("Connecting port %1 to %2.")
-										.arg(*p).arg(QString::fromStdString(port_name_full)));
+						Log::Info("[JACKInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Connecting port %1 to %2.")), {Log::Str(*p), Log::Str(port_name_full)}));
 						jack_connect(m_jack_client, *p, port_name_full.c_str());
 					}
 					jack_free(connected_ports);
@@ -248,7 +246,7 @@ void JACKInput::PortConnectCallback(jack_port_id_t a, jack_port_id_t b, int conn
 void JACKInput::InputThread() {
 	try {
 
-		Logger::LogInfo("[JACKInput::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[JACKInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		while(!m_should_stop) {
 
@@ -262,12 +260,10 @@ void JACKInput::InputThread() {
 			}
 			for(ConnectCommand &cmd : connect_commands) {
 				if(cmd.m_connect) {
-					Logger::LogInfo("[JACKInput::InputThread] " + Logger::tr("Connecting port %1 to %2.")
-									.arg(QString::fromStdString(cmd.m_source)).arg(QString::fromStdString(cmd.m_destination)));
+					Log::Info("[JACKInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Connecting port %1 to %2.")), {Log::Str(cmd.m_source), Log::Str(cmd.m_destination)}));
 					jack_connect(m_jack_client, cmd.m_source.c_str(), cmd.m_destination.c_str());
 				} else {
-					Logger::LogInfo("[JACKInput::InputThread] " + Logger::tr("Disconnecting port %1 from %2.")
-									.arg(QString::fromStdString(cmd.m_source)).arg(QString::fromStdString(cmd.m_destination)));
+					Log::Info("[JACKInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Disconnecting port %1 from %2.")), {Log::Str(cmd.m_source), Log::Str(cmd.m_destination)}));
 					jack_disconnect(m_jack_client, cmd.m_source.c_str(), cmd.m_destination.c_str());
 				}
 			}
@@ -299,14 +295,14 @@ void JACKInput::InputThread() {
 
 		}
 
-		Logger::LogInfo("[JACKInput::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[JACKInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[JACKInput::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[JACKInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[JACKInput::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[JACKInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }
 

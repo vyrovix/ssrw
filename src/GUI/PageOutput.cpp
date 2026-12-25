@@ -108,7 +108,7 @@ PageOutput::PageOutput(MainWindow* main_window)
 	};
 
 	// alternative aac codec
-	if(!AVCodecIsInstalled(m_audio_codecs[AUDIO_CODEC_AAC].avname)) {
+	if(!AVCodecIsInstalled(m_audio_codecs[AUDIO_CODEC_AAC].avname.toStdString())) {
 		m_audio_codecs[AUDIO_CODEC_AAC].avname = "aac";
 	}
 
@@ -204,7 +204,7 @@ PageOutput::PageOutput(MainWindow* main_window)
 			m_combobox_container = new QComboBox(groupbox_file);
 			for(unsigned int i = 0; i < CONTAINER_COUNT; ++i) {
 				QString name = "\u200e" + m_containers[i].name + "\u200e";
-				if(i != CONTAINER_OTHER && !AVFormatIsInstalled(m_containers[i].avname))
+				if(i != CONTAINER_OTHER && !AVFormatIsInstalled(m_containers[i].avname.toStdString()))
 					name += " \u200e" + tr("(not installed)") + "\u200e";
 				m_combobox_container->addItem(name);
 			}
@@ -431,21 +431,21 @@ void PageOutput::LoadProfileSettings(QSettings* settings) {
 	// choose default container and codecs
 	enum_container default_container = (enum_container) 0;
 	for(unsigned int i = 0; i < CONTAINER_OTHER; ++i) {
-		if(AVFormatIsInstalled(m_containers[i].avname)) {
+		if(AVFormatIsInstalled(m_containers[i].avname.toStdString())) {
 			default_container = (enum_container) i;
 			break;
 		}
 	}
 	enum_video_codec default_video_codec = (enum_video_codec) 0;
 	for(unsigned int i = 0; i < VIDEO_CODEC_OTHER; ++i) {
-		if(AVCodecIsInstalled(m_video_codecs[i].avname) && m_containers[default_container].supported_video_codecs.count((enum_video_codec) i)) {
+		if(AVCodecIsInstalled(m_video_codecs[i].avname.toStdString()) && m_containers[default_container].supported_video_codecs.count((enum_video_codec) i)) {
 			default_video_codec = (enum_video_codec) i;
 			break;
 		}
 	}
 	enum_audio_codec default_audio_codec = (enum_audio_codec) 0;
 	for(unsigned int i = 0; i < VIDEO_CODEC_OTHER; ++i) {
-		if(AVCodecIsInstalled(m_audio_codecs[i].avname) && m_containers[default_container].supported_audio_codecs.count((enum_audio_codec) i)) {
+		if(AVCodecIsInstalled(m_audio_codecs[i].avname.toStdString()) && m_containers[default_container].supported_audio_codecs.count((enum_audio_codec) i)) {
 			default_audio_codec = (enum_audio_codec) i;
 			break;
 		}
@@ -642,7 +642,7 @@ void PageOutput::OnUpdateContainerFields() {
 	// mark uninstalled or unsupported codecs
 	for(unsigned int i = 0; i < VIDEO_CODEC_OTHER; ++i) {
 		QString name = m_video_codecs[i].name;
-		if(!AVCodecIsInstalled(m_video_codecs[i].avname))
+		if(!AVCodecIsInstalled(m_video_codecs[i].avname.toStdString()))
 			name += " (" + tr("not installed") + ")";
 		else if(container != CONTAINER_OTHER && !m_containers[container].supported_video_codecs.count((enum_video_codec) i))
 			name += " (" + tr("not supported by container") + ")";
@@ -650,7 +650,7 @@ void PageOutput::OnUpdateContainerFields() {
 	}
 	for(unsigned int i = 0; i < AUDIO_CODEC_OTHER; ++i) {
 		QString name = m_audio_codecs[i].name;
-		if(!AVCodecIsInstalled(m_audio_codecs[i].avname))
+		if(!AVCodecIsInstalled(m_audio_codecs[i].avname.toStdString()))
 			name += " (" + tr("not installed") + ")";
 		else if(container != CONTAINER_OTHER && !m_containers[container].supported_audio_codecs.count((enum_audio_codec) i))
 			name += " (" + tr("not supported by container") + ")";

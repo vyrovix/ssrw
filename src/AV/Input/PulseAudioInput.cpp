@@ -21,7 +21,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #if SSR_USE_PULSEAUDIO
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 // Artificial delay after the first samples have been received (in microseconds). Any samples received during this time will be dropped.
 // This is needed because the first samples sometimes have weird timestamps, especially when PulseAudio is active
@@ -31,15 +31,15 @@ const int64_t PulseAudioInput::START_DELAY = 100000;
 
 static void PulseAudioIterate(pa_mainloop* mainloop) {
 	if(pa_mainloop_prepare(mainloop, 100000) < 0) {
-		Logger::LogError("[PulseAudioIterate] " + Logger::tr("Error: pa_mainloop_prepare failed!", "Don't translate 'pa_mainloop_prepare'"));
+		Log::Error("[PulseAudioIterate] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: pa_mainloop_prepare failed!"), "Don't translate 'pa_mainloop_prepare'"));
 		throw PulseAudioException();
 	}
 	if(pa_mainloop_poll(mainloop) < 0) {
-		Logger::LogError("[PulseAudioIterate] " + Logger::tr("Error: pa_mainloop_poll failed!", "Don't translate 'pa_mainloop_poll'"));
+		Log::Error("[PulseAudioIterate] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: pa_mainloop_poll failed!"), "Don't translate 'pa_mainloop_poll'"));
 		throw PulseAudioException();
 	}
 	if(pa_mainloop_dispatch(mainloop) < 0) {
-		Logger::LogError("[PulseAudioIterate] " + Logger::tr("Error: pa_mainloop_dispatch failed!", "Don't translate 'pa_mainloop_dispatch'"));
+		Log::Error("[PulseAudioIterate] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: pa_mainloop_dispatch failed!"), "Don't translate 'pa_mainloop_dispatch'"));
 		throw PulseAudioException();
 	}
 }
@@ -49,25 +49,23 @@ static void PulseAudioConnect(pa_mainloop** mainloop, pa_context** context) {
 	// create PulseAudio main loop
 	*mainloop = pa_mainloop_new();
 	if(*mainloop == NULL) {
-		Logger::LogError("[PulseAudioConnect] " + Logger::tr("Error: Could not create main loop!"));
+		Log::Error("[PulseAudioConnect] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not create main loop!")));
 		throw PulseAudioException();
 	}
 
 	// connect to PulseAudio
 	*context = pa_context_new(pa_mainloop_get_api(*mainloop), "SimpleScreenRecorder");
 	if(*context == NULL) {
-		Logger::LogError("[PulseAudioConnect] " + Logger::tr("Error: Could not create context!"));
+		Log::Error("[PulseAudioConnect] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not create context!")));
 		throw PulseAudioException();
 	}
 	if(pa_context_connect(*context, NULL, PA_CONTEXT_NOAUTOSPAWN , NULL) < 0) {
 #if SSR_USE_ALSA
-		Logger::LogError("[PulseAudioConnect] " + Logger::tr("Error: Could not connect! Reason: %1\n"
-															  "It is possible that your system doesn't use PulseAudio. Try using the ALSA backend instead.")
-						 .arg(pa_strerror(pa_context_errno(*context))));
+		Log::Error("[PulseAudioConnect] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not connect! Reason: %1\n"
+															  "It is possible that your system doesn't use PulseAudio. Try using the ALSA backend instead.")), {Log::Str(pa_strerror(pa_context_errno(*context)))}));
 #else
-		Logger::LogError("[PulseAudioConnect] " + Logger::tr("Error: Could not connect! Reason: %1\n"
-															  "It is possible that your system doesn't use PulseAudio.")
-						 .arg(pa_strerror(pa_context_errno(*context))));
+		Log::Error("[PulseAudioConnect] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not connect! Reason: %1\n"
+															  "It is possible that your system doesn't use PulseAudio.")), {Log::Str(pa_strerror(pa_context_errno(*context)))}));
 #endif
 		throw PulseAudioException();
 	}
@@ -79,7 +77,7 @@ static void PulseAudioConnect(pa_mainloop** mainloop, pa_context** context) {
 		if(state == PA_CONTEXT_READY)
 			break;
 		if(!PA_CONTEXT_IS_GOOD(state)) {
-			Logger::LogError("[PulseAudioConnect] " + Logger::tr("Error: Connection attempt failed! Reason: %1").arg(pa_strerror(pa_context_errno(*context))));
+			Log::Error("[PulseAudioConnect] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Connection attempt failed! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(*context)))}));
 			throw PulseAudioException();
 		}
 	}
@@ -98,7 +96,7 @@ static void PulseAudioDisconnect(pa_mainloop** mainloop, pa_context** context) {
 	}
 }
 
-static void PulseAudioConnectStream(pa_mainloop* mainloop, pa_context* context, pa_stream** stream, const QString& source_name,
+static void PulseAudioConnectStream(pa_mainloop* mainloop, pa_context* context, pa_stream** stream, const std::string& source_name,
 									unsigned int sample_rate, unsigned int channels, unsigned int period_size) {
 
 	pa_sample_spec sample_spec;
@@ -116,14 +114,14 @@ static void PulseAudioConnectStream(pa_mainloop* mainloop, pa_context* context, 
 	// create a stream
 	*stream = pa_stream_new(context, "SimpleScreenRecorder input", &sample_spec, NULL);
 	if(*stream == NULL) {
-		Logger::LogError("[PulseAudioConnectStream] " + Logger::tr("Error: Could not create stream! Reason: %1").arg(pa_strerror(pa_context_errno(context))));
+		Log::Error("[PulseAudioConnectStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not create stream! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(context)))}));
 		throw PulseAudioException();
 	}
 
 	// connect the stream
-	if(pa_stream_connect_record(*stream, source_name.toUtf8().constData(), &buffer_attr,
+	if(pa_stream_connect_record(*stream, source_name.c_str(), &buffer_attr,
 								(pa_stream_flags_t) (/*PA_STREAM_INTERPOLATE_TIMING | PA_STREAM_AUTO_TIMING_UPDATE |*/ PA_STREAM_ADJUST_LATENCY)) < 0) {
-		Logger::LogError("[PulseAudioConnectStream] " + Logger::tr("Error: Could not connect stream! Reason: %1").arg(pa_strerror(pa_context_errno(context))));
+		Log::Error("[PulseAudioConnectStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not connect stream! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(context)))}));
 		throw PulseAudioException();
 	}
 
@@ -134,7 +132,7 @@ static void PulseAudioConnectStream(pa_mainloop* mainloop, pa_context* context, 
 		if(state == PA_STREAM_READY)
 			break;
 		if(!PA_STREAM_IS_GOOD(state)) {
-			Logger::LogError("[PulseAudioConnectStream] " + Logger::tr("Error: Stream connection attempt failed! Reason: %1").arg(pa_strerror(pa_context_errno(context))));
+			Log::Error("[PulseAudioConnectStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Stream connection attempt failed! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(context)))}));
 			throw PulseAudioException();
 		}
 	}
@@ -188,7 +186,7 @@ static void PulseAudioCancelOperation(pa_mainloop* mainloop, pa_operation** oper
 
 }
 
-PulseAudioInput::PulseAudioInput(const QString& source_name, unsigned int sample_rate) {
+PulseAudioInput::PulseAudioInput(const std::string& source_name, unsigned int sample_rate) {
 
 	m_source_name = source_name;
 	m_sample_rate = sample_rate;
@@ -212,7 +210,7 @@ PulseAudioInput::~PulseAudioInput() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[PulseAudioInput::~PulseAudioInput] Stopping input thread ...");
+		Log::Info("[PulseAudioInput::~PulseAudioInput] Stopping input thread ...");
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -225,7 +223,7 @@ PulseAudioInput::~PulseAudioInput() {
 static void SourceNamesCallback(pa_context* context, const pa_source_info* info, int eol, void* userdata) {
 	Q_UNUSED(context);
 	if(!eol) {
-		Logger::LogInfo("[SourceNamesCallback] " + Logger::tr("Found source: [%1] %2").arg(info->name).arg(info->description));
+		Log::Info("[SourceNamesCallback] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Found source: [%1] %2")), {Log::Str(info->name), Log::Str(info->description)}));
 		std::vector<PulseAudioInput::Source> &list = *((std::vector<PulseAudioInput::Source>*) userdata);
 		list.push_back(PulseAudioInput::Source(info->name, info->description));
 	}
@@ -234,7 +232,7 @@ static void SourceNamesCallback(pa_context* context, const pa_source_info* info,
 std::vector<PulseAudioInput::Source> PulseAudioInput::GetSourceList() {
 	std::vector<Source> list;
 
-	Logger::LogInfo("[PulseAudioInput::GetSourceList] " + Logger::tr("Generating source list ..."));
+	Log::Info("[PulseAudioInput::GetSourceList] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Generating source list ...")));
 
 	pa_mainloop *mainloop = NULL;
 	pa_context *context = NULL;
@@ -246,7 +244,7 @@ std::vector<PulseAudioInput::Source> PulseAudioInput::GetSourceList() {
 
 		operation = pa_context_get_source_info_list(context, SourceNamesCallback, &list);
 		if(operation == NULL) {
-			Logger::LogError("[PulseAudioInput::GetSourceList] " + Logger::tr("Error: Could not get names of sources! Reason: %1").arg(pa_strerror(pa_context_errno(context))));
+			Log::Error("[PulseAudioInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not get names of sources! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(context)))}));
 			throw PulseAudioException();
 		}
 		PulseAudioCompleteOperation(mainloop, &operation);
@@ -294,14 +292,14 @@ void PulseAudioInput::DetectMonitor() {
 	try {
 		operation = pa_context_get_source_info_by_index(m_pa_context, pa_stream_get_device_index(m_pa_stream), SourceInfoCallback, this);
 		if(operation == NULL) {
-			Logger::LogError("[PulseAudioInput::Init] " + Logger::tr("Error: Could not get source info! Reason: %1").arg(pa_strerror(pa_context_errno(m_pa_context))));
+			Log::Error("[PulseAudioInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not get source info! Reason: %1")), {Log::Str(pa_strerror(pa_context_errno(m_pa_context)))}));
 			throw PulseAudioException();
 		}
 		PulseAudioCompleteOperation(m_pa_mainloop, &operation);
 		if(m_stream_is_monitor) {
-			Logger::LogInfo("[PulseAudioInput::InputThread] " + Logger::tr("Stream is a monitor."));
+			Log::Info("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stream is a monitor.")));
 		} else {
-			Logger::LogInfo("[PulseAudioInput::InputThread] " + Logger::tr("Stream is not a monitor."));
+			Log::Info("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stream is not a monitor.")));
 		}
 	} catch(...) {
 		PulseAudioCancelOperation(m_pa_mainloop, &operation);
@@ -332,7 +330,7 @@ void PulseAudioInput::MovedCallback(pa_stream* stream, void* userdata) {
 void PulseAudioInput::InputThread() {
 	try {
 
-		Logger::LogInfo("[PulseAudioInput::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		std::vector<uint8_t> buffer;
 		bool has_first_samples = false;
@@ -346,7 +344,7 @@ void PulseAudioInput::InputThread() {
 			const void *data;
 			size_t bytes;
 			if(pa_stream_peek(m_pa_stream, &data, &bytes) < 0) {
-				Logger::LogError("[PulseAudioInput::InputThread] " + Logger::tr("Error: pa_stream_peek failed!", "Don't translate 'pa_stream_peek'"));
+				Log::Error("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: pa_stream_peek failed!"), "Don't translate 'pa_stream_peek'"));
 				throw PulseAudioException();
 			}
 			if(data == NULL) {
@@ -413,26 +411,26 @@ void PulseAudioInput::InputThread() {
 			// is the stream suspended?
 			if(m_stream_suspended) {
 				m_stream_suspended = false;
-				Logger::LogWarning("[PulseAudioInput::InputThread] " + Logger::tr("Warning: Audio source was suspended. The current segment will be stopped until the source is resumed."));
+				Log::Warning("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Audio source was suspended. The current segment will be stopped until the source is resumed.")));
 				PushAudioHole();
 			}
 			if(m_stream_moved) {
 				m_stream_moved = false;
-				Logger::LogWarning("[PulseAudioInput::InputThread] " + Logger::tr("Warning: Stream was moved to a different source."));
+				Log::Warning("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Stream was moved to a different source.")));
 				PushAudioHole();
 				DetectMonitor();
 			}
 
 		}
 
-		Logger::LogInfo("[PulseAudioInput::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[PulseAudioInput::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[PulseAudioInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[PulseAudioInput::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[PulseAudioInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }
 

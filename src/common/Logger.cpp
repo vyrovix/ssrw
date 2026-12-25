@@ -68,7 +68,7 @@ namespace Log {
 void Info(const std::string& str) { Logger::LogInfo(QString::fromLocal8Bit(str.c_str())); }
 void Warning(const std::string& str) { Logger::LogWarning(QString::fromLocal8Bit(str.c_str())); }
 void Error(const std::string& str) { Logger::LogError(QString::fromLocal8Bit(str.c_str())); }
-std::string Translate(const char* context, const char* text) {
-	return QCoreApplication::translate(context, text).toLocal8Bit().toStdString();
+std::string Translate(const char* context, const char* text, const char* comment) {
+	return QCoreApplication::translate(context, text, comment).toLocal8Bit().toStdString();
 }
 }

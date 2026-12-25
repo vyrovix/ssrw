@@ -23,8 +23,8 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "AVWrapper.hpp"
 #include "MutexDataPair.hpp"
 
-int ParseCodecOptionInt(const QString& key, const QString& value, int min, int max, int multiply = 1);
-double ParseCodecOptionDouble(const QString& key, const QString& value, double min, double max, double multiply = 1.0);
+int ParseCodecOptionInt(const std::string& key, const std::string& value, int min, int max, int multiply = 1);
+double ParseCodecOptionDouble(const std::string& key, const std::string& value, double min, double max, double multiply = 1.0);
 
 class Muxer;
 

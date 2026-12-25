@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 #if SSR_USE_ALSA
 
@@ -39,7 +39,7 @@ private:
 	static const int64_t START_DELAY;
 
 private:
-	QString m_source_name;
+	std::string m_source_name;
 	AVSampleFormat m_sample_format;
 	bool m_convert_24_to_32;
 	unsigned int m_sample_rate, m_channels;
@@ -51,7 +51,7 @@ private:
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
-	ALSAInput(const QString& source_name, unsigned int sample_rate);
+	ALSAInput(const std::string& source_name, unsigned int sample_rate);
 	~ALSAInput();
 
 	// Returns whether an error has occurred in the input thread.

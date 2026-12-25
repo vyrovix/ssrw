@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 #if SSR_USE_PULSEAUDIO
 
@@ -43,7 +43,7 @@ private:
 	static const int64_t START_DELAY;
 
 private:
-	QString m_source_name;
+	std::string m_source_name;
 	unsigned int m_sample_rate, m_channels;
 
 	pa_mainloop *m_pa_mainloop;
@@ -58,7 +58,7 @@ private:
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
-	PulseAudioInput(const QString& source_name, unsigned int sample_rate);
+	PulseAudioInput(const std::string& source_name, unsigned int sample_rate);
 	~PulseAudioInput();
 
 	// Returns whether an error has occurred in the input thread.

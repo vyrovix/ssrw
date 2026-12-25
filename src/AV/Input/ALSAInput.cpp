@@ -21,7 +21,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #if SSR_USE_ALSA
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 #include "TempBuffer.hpp"
 
@@ -32,18 +32,18 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 const int64_t ALSAInput::START_DELAY = 100000;
 
 static void ALSARecoverAfterOverrun(snd_pcm_t* pcm) {
-	Logger::LogWarning("[ALSARecoverAfterOverrun] " + Logger::tr("Warning: An overrun has occurred, some samples were lost.", "Don't translate 'overrun'"));
+	Log::Warning("[ALSARecoverAfterOverrun] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: An overrun has occurred, some samples were lost."), "Don't translate 'overrun'"));
 	if(snd_pcm_prepare(pcm) < 0) {
-		Logger::LogError("[ALSARecoverAfterOverrun] " + Logger::tr("Error: Can't recover device after overrun!", "Don't translate 'overrun'"));
+		Log::Error("[ALSARecoverAfterOverrun] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't recover device after overrun!"), "Don't translate 'overrun'"));
 		throw ALSAException();
 	}
 	if(snd_pcm_start(pcm) < 0) {
-		Logger::LogError("[ALSARecoverAfterOverrun] " + Logger::tr("Error: Can't start PCM device after overrun!", "Don't translate 'overrun'"));
+		Log::Error("[ALSARecoverAfterOverrun] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't start PCM device after overrun!"), "Don't translate 'overrun'"));
 		throw ALSAException();
 	}
 }
 
-ALSAInput::ALSAInput(const QString& source_name, unsigned int sample_rate) {
+ALSAInput::ALSAInput(const std::string& source_name, unsigned int sample_rate) {
 
 	m_source_name = source_name;
 	m_sample_rate = sample_rate;
@@ -68,7 +68,7 @@ ALSAInput::~ALSAInput() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[ALSAInput::~ALSAInput] " + Logger::tr("Stopping input thread ..."));
+		Log::Info("[ALSAInput::~ALSAInput] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping input thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -99,7 +99,7 @@ std::vector<ALSAInput::Source> ALSAInput::GetSourceList() {
 	// the 'default' PCM must be first, so add it explicitly
 	list.push_back(Source("default", "Default source"));
 
-	Logger::LogInfo("[ALSAInput::GetSourceList] " + Logger::tr("Generating source list ..."));
+	Log::Info("[ALSAInput::GetSourceList] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Generating source list ...")));
 
 	snd_ctl_card_info_t *alsa_card_info = NULL;
 	snd_pcm_info_t *alsa_pcm_info = NULL;
@@ -118,7 +118,7 @@ std::vector<ALSAInput::Source> ALSAInput::GetSourceList() {
 		// update the ALSA configuration
 		snd_config_update_free_global();
 		if(snd_config_update() < 0) {
-			Logger::LogError("[ALSAInput::GetSourceList] " + Logger::tr("Error: Could not update ALSA configuration!"));
+			Log::Error("[ALSAInput::GetSourceList] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Could not update ALSA configuration!")));
 			throw ALSAException();
 		}
 
@@ -165,7 +165,7 @@ std::vector<ALSAInput::Source> ALSAInput::GetSourceList() {
 				}*/
 
 				// add to list
-				Logger::LogInfo("[ALSAInput::GetSourceList] " + Logger::tr("Found plugin: [%1] %2").arg(QString::fromStdString(plugin_name)).arg(QString::fromStdString(plugin_description)));
+				Log::Info("[ALSAInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Found plugin: [%1] %2")), {Log::Str(plugin_name), Log::Str(plugin_description)}));
 				list.push_back(Source(plugin_name, plugin_description));
 
 			}
@@ -178,17 +178,17 @@ std::vector<ALSAInput::Source> ALSAInput::GetSourceList() {
 			// try to open the card
 			std::string card_name = "hw:" + NumToString(card);
 			if(snd_ctl_open(&alsa_ctl, card_name.c_str(), 0) < 0) {
-				Logger::LogWarning("[ALSAInput::GetSourceList] " + Logger::tr("Warning: Could not open sound card %1.").arg(card));
+				Log::Warning("[ALSAInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Could not open sound card %1.")), {Log::Str(card)}));
 				continue;
 			}
 
 			// get card info
 			if(snd_ctl_card_info(alsa_ctl, alsa_card_info) < 0) {
-				Logger::LogWarning("[ALSAInput::GetSourceList] " + Logger::tr("Warning: Could not get info for sound card %1.").arg(card));
+				Log::Warning("[ALSAInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Could not get info for sound card %1.")), {Log::Str(card)}));
 				continue;
 			}
 			std::string card_description = snd_ctl_card_info_get_name(alsa_card_info);
-			Logger::LogInfo("[ALSAInput::GetSourceList] " + Logger::tr("Found card: [%1] %2").arg(QString::fromStdString(card_name)).arg(QString::fromStdString(card_description)));
+			Log::Info("[ALSAInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Found card: [%1] %2")), {Log::Str(card_name), Log::Str(card_description)}));
 
 			// find all devices for this card
 			int device = -1;
@@ -213,7 +213,7 @@ std::vector<ALSAInput::Source> ALSAInput::GetSourceList() {
 				std::string device_description = card_description + ": " + snd_pcm_info_get_name(alsa_pcm_info);
 
 				// add to list
-				Logger::LogInfo("[ALSAInput::GetSourceList] " + Logger::tr("Found device: [%1] %2").arg(QString::fromStdString(device_name)).arg(QString::fromStdString(device_description)));
+				Log::Info("[ALSAInput::GetSourceList] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Found device: [%1] %2")), {Log::Str(device_name), Log::Str(device_description)}));
 				list.push_back(Source(device_name, device_description));
 
 			}
@@ -267,18 +267,18 @@ void ALSAInput::Init() {
 		}
 
 		// open PCM device
-		if(snd_pcm_open(&m_alsa_pcm, m_source_name.toUtf8().constData(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't open PCM device!"));
+		if(snd_pcm_open(&m_alsa_pcm, m_source_name.c_str(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) < 0) {
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open PCM device!")));
 			throw ALSAException();
 		}
 		if(snd_pcm_hw_params_any(m_alsa_pcm, alsa_hw_params) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't get PCM hardware parameters!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get PCM hardware parameters!")));
 			throw ALSAException();
 		}
 
 		// set access type
 		if(snd_pcm_hw_params_set_access(m_alsa_pcm, alsa_hw_params, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set access type!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set access type!")));
 			throw ALSAException();
 		}
 
@@ -289,12 +289,12 @@ void ALSAInput::Init() {
 		snd_pcm_format_mask_set(alsa_format_mask, SND_PCM_FORMAT_S32_LE);
 		snd_pcm_format_mask_set(alsa_format_mask, SND_PCM_FORMAT_FLOAT_LE);
 		if(snd_pcm_hw_params_set_format_mask(m_alsa_pcm, alsa_hw_params, alsa_format_mask) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set sample format mask!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set sample format mask!")));
 			throw ALSAException();
 		}
 		snd_pcm_format_t sample_format;
 		if(snd_pcm_hw_params_set_format_first(m_alsa_pcm, alsa_hw_params, &sample_format) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set sample format!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set sample format!")));
 			throw ALSAException();
 		}
 		const char *format_str = NULL;
@@ -322,63 +322,59 @@ void ALSAInput::Init() {
 			}
 			default: assert(false);
 		}
-		Logger::LogInfo("[ALSAInput::InputThread] " + Logger::tr("Using sample format %1.").arg(format_str));
+		Log::Info("[ALSAInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using sample format %1.")), {Log::Str(format_str)}));
 
 		// set sample rate
 		unsigned int rate = m_sample_rate;
 		if(snd_pcm_hw_params_set_rate_near(m_alsa_pcm, alsa_hw_params, &rate, NULL) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set sample rate!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set sample rate!")));
 			throw ALSAException();
 		}
 		if(rate != m_sample_rate) {
-			Logger::LogWarning("[ALSAInput::Init] " + Logger::tr("Warning: Sample rate %1 is not supported, using %2 instead. "
-																 "This is not a problem.")
-							   .arg(m_sample_rate).arg(rate));
+			Log::Warning("[ALSAInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Sample rate %1 is not supported, using %2 instead. "
+																 "This is not a problem.")), {Log::Str(m_sample_rate), Log::Str(rate)}));
 			m_sample_rate = rate;
 		}
 
 		// set channel count
 		unsigned int channels = m_channels;
 		if(snd_pcm_hw_params_set_channels_near(m_alsa_pcm, alsa_hw_params, &channels) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set channel count!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set channel count!")));
 			throw ALSAException();
 		}
 		if(channels != m_channels) {
-			Logger::LogWarning("[ALSAInput::Init] " + Logger::tr("Warning: Channel count %1 is not supported, using %2 instead. "
-																 "This is not a problem.")
-							   .arg(m_channels).arg(channels));
+			Log::Warning("[ALSAInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Channel count %1 is not supported, using %2 instead. "
+																 "This is not a problem.")), {Log::Str(m_channels), Log::Str(channels)}));
 			m_channels = channels;
 		}
 
 		// set period size
 		snd_pcm_uframes_t period_size = m_period_size;
 		if(snd_pcm_hw_params_set_period_size_near(m_alsa_pcm, alsa_hw_params, &period_size, NULL) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set period size!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set period size!")));
 			throw ALSAException();
 		}
 		if(period_size != m_period_size) {
-			Logger::LogWarning("[ALSAInput::Init] " + Logger::tr("Warning: Period size %1 is not supported, using %2 instead. "
-																 "This is not a problem.")
-							   .arg(m_period_size).arg(period_size));
+			Log::Warning("[ALSAInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Period size %1 is not supported, using %2 instead. "
+																 "This is not a problem.")), {Log::Str(m_period_size), Log::Str(period_size)}));
 			m_period_size = period_size;
 		}
 
 		// set buffer size
 		snd_pcm_uframes_t buffer_size = m_buffer_size;
 		if(snd_pcm_hw_params_set_buffer_size_near(m_alsa_pcm, alsa_hw_params, &buffer_size) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't set buffer size!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set buffer size!")));
 			throw ALSAException();
 		}
 		if(buffer_size != m_buffer_size) {
-			Logger::LogWarning("[ALSAInput::Init] " + Logger::tr("Warning: Buffer size %1 is not supported, using %2 instead. "
-																 "This is not a problem.")
-							   .arg(m_buffer_size).arg(buffer_size));
+			Log::Warning("[ALSAInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Buffer size %1 is not supported, using %2 instead. "
+																 "This is not a problem.")), {Log::Str(m_buffer_size), Log::Str(buffer_size)}));
 			m_buffer_size = buffer_size;
 		}
 
 		// apply parameters
 		if(snd_pcm_hw_params(m_alsa_pcm, alsa_hw_params) < 0) {
-			Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't apply PCM hardware parameters!"));
+			Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't apply PCM hardware parameters!")));
 			throw ALSAException();
 		}
 
@@ -404,7 +400,7 @@ void ALSAInput::Init() {
 
 	// start PCM device
 	if(snd_pcm_start(m_alsa_pcm) < 0) {
-		Logger::LogError("[ALSAInput::Init] " + Logger::tr("Error: Can't start PCM device!"));
+		Log::Error("[ALSAInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't start PCM device!")));
 		throw ALSAException();
 	}
 
@@ -425,7 +421,7 @@ void ALSAInput::Free() {
 void ALSAInput::InputThread() {
 	try {
 
-		Logger::LogInfo("[ALSAInput::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[ALSAInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		// allocate buffer
 		TempBuffer<uint8_t> buffer;
@@ -449,7 +445,7 @@ void ALSAInput::InputThread() {
 					PushAudioHole();
 					continue;
 				} else {
-					Logger::LogError("[ALSAInput::InputThread] " + Logger::tr("Error: Can't wait for new samples!"));
+					Log::Error("[ALSAInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't wait for new samples!")));
 					throw ALSAException();
 				}
 			} else if(wait == 0) {
@@ -466,7 +462,7 @@ void ALSAInput::InputThread() {
 					PushAudioHole();
 					continue;
 				} else {
-					Logger::LogError("[ALSAInput::InputThread] " + Logger::tr("Error: Can't read samples!"));
+					Log::Error("[ALSAInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't read samples!")));
 					throw ALSAException();
 				}
 			} else if(samples_read == 0) {
@@ -497,14 +493,14 @@ void ALSAInput::InputThread() {
 
 		}
 
-		Logger::LogInfo("[ALSAInput::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[ALSAInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[ALSAInput::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[ALSAInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[ALSAInput::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[ALSAInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }
 

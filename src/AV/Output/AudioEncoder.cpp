@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "AudioEncoder.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Muxer.hpp"
 
@@ -80,9 +80,9 @@ unsigned int AudioEncoder::GetSampleRate() {
 	return GetCodecContext()->sample_rate;
 }
 
-bool AudioEncoder::AVCodecIsSupported(const QString& codec_name) {
+bool AudioEncoder::AVCodecIsSupported(const std::string& codec_name) {
 	// we have to break const correctness for compatibility with older ffmpeg versions
-	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.toUtf8().constData());
+	AVCodec *codec = (AVCodec*) avcodec_find_encoder_by_name(codec_name.c_str());
 	if(codec == NULL)
 		return false;
 	if(!av_codec_is_encoder(codec))
@@ -98,15 +98,15 @@ bool AudioEncoder::AVCodecIsSupported(const QString& codec_name) {
 	return false;
 }
 
-void AudioEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<QString, QString> >& codec_options,
+void AudioEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<std::string, std::string> >& codec_options,
 								 unsigned int bit_rate, unsigned int channels, unsigned int sample_rate) {
 
 	if(channels == 0) {
-		Logger::LogError("[AudioEncoder::PrepareStream] " + Logger::tr("Error: Channel count is zero."));
+		Log::Error("[AudioEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Channel count is zero.")));
 		throw LibavException();
 	}
 	if(sample_rate == 0) {
-		Logger::LogError("[AudioEncoder::PrepareStream] " + Logger::tr("Error: Sample rate is zero."));
+		Log::Error("[AudioEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Sample rate is zero.")));
 		throw LibavException();
 	}
 
@@ -126,9 +126,9 @@ void AudioEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context
 	codec_context->thread_count = 1;
 
 	// parse options
-	QString sample_format_name;
+	std::string sample_format_name;
 	for(unsigned int i = 0; i < codec_options.size(); ++i) {
-		const QString &key = codec_options[i].first, &value = codec_options[i].second;
+		const std::string& key = codec_options[i].first, &value = codec_options[i].second;
 		if(key == "threads") {
 			codec_context->thread_count = ParseCodecOptionInt(key, value, 1, 100);
 		} else if(key == "qscale") {
@@ -137,23 +137,23 @@ void AudioEncoder::PrepareStream(AVStream* stream, AVCodecContext* codec_context
 		} else if(key == "sampleformat") {
 			sample_format_name = value;
 		} else {
-			av_dict_set(options, key.toUtf8().constData(), value.toUtf8().constData(), 0);
+			av_dict_set(options, key.c_str(), value.c_str(), 0);
 		}
 	}
 
 	// choose the sample format
 	codec_context->sample_fmt = AV_SAMPLE_FMT_NONE;
 	for(unsigned int i = 0; i < SUPPORTED_SAMPLE_FORMATS.size(); ++i) {
-		if(!sample_format_name.isEmpty() && sample_format_name != SUPPORTED_SAMPLE_FORMATS[i].m_name)
+		if(!sample_format_name.empty() && sample_format_name != SUPPORTED_SAMPLE_FORMATS[i].m_name)
 			continue;
 		if(!AVCodecSupportsSampleFormat(codec, SUPPORTED_SAMPLE_FORMATS[i].m_format))
 			continue;
-		Logger::LogInfo("[AudioEncoder::PrepareStream] " + Logger::tr("Using sample format %1.").arg(SUPPORTED_SAMPLE_FORMATS[i].m_name));
+		Log::Info("[AudioEncoder::PrepareStream] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using sample format %1.")), {Log::Str(SUPPORTED_SAMPLE_FORMATS[i].m_name)}));
 		codec_context->sample_fmt = SUPPORTED_SAMPLE_FORMATS[i].m_format;
 		break;
 	}
 	if(codec_context->sample_fmt == AV_SAMPLE_FMT_NONE) {
-		Logger::LogError("[AudioEncoder::PrepareStream] " + Logger::tr("Error: Encoder requires an unsupported sample format!"));
+		Log::Error("[AudioEncoder::PrepareStream] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Encoder requires an unsupported sample format!")));
 		throw LibavException();
 	}
 
@@ -186,7 +186,7 @@ bool AudioEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	AVFrame *avframe = (frame == NULL)? NULL : frame->Release();
 	try {
 		if(avcodec_send_frame(GetCodecContext(), avframe) < 0) {
-			Logger::LogError("[AudioEncoder::EncodeFrame] " + Logger::tr("Error: Sending of audio frame failed!"));
+			Log::Error("[AudioEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Sending of audio frame failed!")));
 			throw LibavException();
 		}
 	} catch(...) {
@@ -207,7 +207,7 @@ bool AudioEncoder::EncodeFrame(AVFrameWrapper* frame) {
 		} else if(res == AVERROR_EOF) { // this is the end of the stream
 			return false;
 		} else {
-			Logger::LogError("[AudioEncoder::EncodeFrame] " + Logger::tr("Error: Receiving of audio packet failed!"));
+			Log::Error("[AudioEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Receiving of audio packet failed!")));
 			throw LibavException();
 		}
 	}
@@ -220,7 +220,7 @@ bool AudioEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	// encode the frame
 	int got_packet;
 	if(avcodec_encode_audio2(GetCodecContext(), packet->GetPacket(), (frame == NULL)? NULL : frame->GetFrame(), &got_packet) < 0) {
-		Logger::LogError("[AudioEncoder::EncodeFrame] " + Logger::tr("Error: Encoding of audio frame failed!"));
+		Log::Error("[AudioEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Encoding of audio frame failed!")));
 		throw LibavException();
 	}
 
@@ -242,7 +242,7 @@ bool AudioEncoder::EncodeFrame(AVFrameWrapper* frame) {
 	short *data = (frame == NULL)? NULL : (short*) frame->GetFrame()->data[0];
 	int bytes_encoded = avcodec_encode_audio(GetCodecContext(), m_temp_buffer.data(), m_temp_buffer.size(), data);
 	if(bytes_encoded < 0) {
-		Logger::LogError("[AudioEncoder::EncodeFrame] " + Logger::tr("Error: Encoding of audio frame failed!"));
+		Log::Error("[AudioEncoder::EncodeFrame] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Encoding of audio frame failed!")));
 		throw LibavException();
 	}
 

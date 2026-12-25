@@ -97,16 +97,16 @@ static QString GetNewSegmentFile(const QString& file, bool add_timestamp) {
 	return newfile;
 }
 
-static std::vector<std::pair<QString, QString> > GetOptionsFromString(const QString& str) {
-	std::vector<std::pair<QString, QString> > options;
+static std::vector<std::pair<std::string, std::string> > GetOptionsFromString(const QString& str) {
+	std::vector<std::pair<std::string, std::string> > options;
 	QStringList optionlist = SplitSkipEmptyParts(str, ',');
 	for(int i = 0; i < optionlist.size(); ++i) {
 		QString a = optionlist[i];
 		int p = a.indexOf('=');
 		if(p < 0) {
-			options.push_back(std::make_pair(a.trimmed(), QString()));
+			options.push_back(std::make_pair(a.trimmed().toStdString(), std::string()));
 		} else {
-			options.push_back(std::make_pair(a.mid(0, p).trimmed(), a.mid(p + 1).trimmed()));
+			options.push_back(std::make_pair(a.mid(0, p).trimmed().toStdString(), a.mid(p + 1).trimmed().toStdString()));
 		}
 	}
 	return options;
@@ -642,10 +642,10 @@ void PageRecord::StartPage() {
 	m_add_timestamp = page_output->GetAddTimestamp();
 
 	// get the output settings
-	m_output_settings.file = QString(); // will be set later
-	m_output_settings.container_avname = page_output->GetContainerAVName();
+	m_output_settings.file.clear(); // will be set later
+	m_output_settings.container_avname = page_output->GetContainerAVName().toStdString();
 
-	m_output_settings.video_codec_avname = page_output->GetVideoCodecAVName();
+	m_output_settings.video_codec_avname = page_output->GetVideoCodecAVName().toStdString();
 	m_output_settings.video_kbit_rate = page_output->GetVideoKBitRate();
 	m_output_settings.video_options.clear();
 	m_output_settings.video_width = 0;
@@ -653,7 +653,7 @@ void PageRecord::StartPage() {
 	m_output_settings.video_frame_rate = m_video_frame_rate;
 	m_output_settings.video_allow_frame_skipping = page_output->GetVideoAllowFrameSkipping();
 
-	m_output_settings.audio_codec_avname = (m_audio_enabled)? page_output->GetAudioCodecAVName() : QString();
+	m_output_settings.audio_codec_avname = ((m_audio_enabled)? page_output->GetAudioCodecAVName() : QString()).toStdString();
 	m_output_settings.audio_kbit_rate = page_output->GetAudioKBitRate();
 	m_output_settings.audio_options.clear();
 	m_output_settings.audio_channels = m_audio_channels;
@@ -666,8 +666,8 @@ void PageRecord::StartPage() {
 			// x264 has a 'constant quality' mode, where the bit rate is simply set to whatever is needed to keep a certain quality. The quality is set
 			// with the 'crf' option. 'preset' changes the encoding speed (and hence the efficiency of the compression) but doesn't really influence the quality,
 			// which is great because it means you don't have to experiment with different bit rates and different speeds to get good results.
-			m_output_settings.video_options.push_back(std::make_pair(QString("crf"), QString::number(page_output->GetH264CRF())));
-			m_output_settings.video_options.push_back(std::make_pair(QString("preset"), EnumToString(page_output->GetH264Preset())));
+			m_output_settings.video_options.push_back(std::make_pair(std::string("crf"), QString::number(page_output->GetH264CRF()).toStdString()));
+			m_output_settings.video_options.push_back(std::make_pair(std::string("preset"), EnumToString(page_output->GetH264Preset()).toStdString()));
 			break;
 		}
 		case PageOutput::VIDEO_CODEC_VP8: {
@@ -675,8 +675,8 @@ void PageRecord::StartPage() {
 			// 'deadline=best' is unusably slow. 'deadline=good' is the normal setting, it tells the encoder to use the speed set with 'cpu-used'. Higher
 			// numbers will use *less* CPU, confusingly, so a higher number is faster. I haven't done much testing with 'realtime' so I'm not sure if it's a good idea here.
 			// It sounds useful, but I think it will use so much CPU that it will slow down the program that is being recorded.
-			m_output_settings.video_options.push_back(std::make_pair(QString("deadline"), QString("good")));
-			m_output_settings.video_options.push_back(std::make_pair(QString("cpu-used"), QString::number(page_output->GetVP8CPUUsed())));
+			m_output_settings.video_options.push_back(std::make_pair(std::string("deadline"), std::string("good")));
+			m_output_settings.video_options.push_back(std::make_pair(std::string("cpu-used"), QString::number(page_output->GetVP8CPUUsed()).toStdString()));
 			break;
 		}
 		case PageOutput::VIDEO_CODEC_OTHER: {
@@ -774,8 +774,8 @@ void PageRecord::StopPage(bool save) {
 
 		// delete the file if it isn't needed
 		if(!save && m_file_protocol.isNull()) {
-			if(QFileInfo(m_output_settings.file).exists())
-				QFile(m_output_settings.file).remove();
+			if(QFileInfo(QFile::decodeName(m_output_settings.file.c_str())).exists())
+				QFile(QFile::decodeName(m_output_settings.file.c_str())).remove();
 		}
 
 	}
@@ -829,13 +829,13 @@ void PageRecord::StartOutput() {
 		if(m_output_manager == NULL) {
 
 			// set the file name
-			m_output_settings.file = GetNewSegmentFile(m_file_base, m_add_timestamp);
+			m_output_settings.file = QFile::encodeName(GetNewSegmentFile(m_file_base, m_add_timestamp)).toStdString();
 
 			// log the file name
 			{
 				QString file_name;
 				if(m_file_protocol.isNull())
-					file_name = m_output_settings.file;
+					file_name = QFile::decodeName(m_output_settings.file.c_str());
 				else
 					file_name = "(" + m_file_protocol + ")";
 				Logger::LogInfo("[PageRecord::StartOutput] " + tr("Output file: %1").arg(file_name));
@@ -938,7 +938,7 @@ void PageRecord::StopOutput(bool final) {
 		m_output_manager.reset();
 
 		// change the file name
-		m_output_settings.file = QString();
+		m_output_settings.file.clear();
 
 		// reset the output video size
 		m_output_settings.video_width = 0;
@@ -1026,11 +1026,11 @@ void PageRecord::StartInput() {
 		if(m_audio_enabled) {
 #if SSR_USE_ALSA
 			if(m_audio_backend == PageInput::AUDIO_BACKEND_ALSA)
-				m_alsa_input.reset(new ALSAInput(m_alsa_source, m_audio_sample_rate));
+				m_alsa_input.reset(new ALSAInput(m_alsa_source.toStdString(), m_audio_sample_rate));
 #endif
 #if SSR_USE_PULSEAUDIO
 			if(m_audio_backend == PageInput::AUDIO_BACKEND_PULSEAUDIO)
-				m_pulseaudio_input.reset(new PulseAudioInput(m_pulseaudio_source, m_audio_sample_rate));
+				m_pulseaudio_input.reset(new PulseAudioInput(m_pulseaudio_source.toStdString(), m_audio_sample_rate));
 #endif
 			// JACK was started when the page was started
 		}
@@ -1556,7 +1556,7 @@ void PageRecord::OnUpdateInformation() {
 
 		QString file_name;
 		if(m_file_protocol.isNull())
-			file_name = (m_output_settings.file.isNull())? "?" : QFileInfo(m_output_settings.file).fileName();
+			file_name = (m_output_settings.file.empty())? "?" : QFileInfo(QFile::decodeName(m_output_settings.file.c_str())).fileName();
 		else
 			file_name = "(" + m_file_protocol + ")";
 

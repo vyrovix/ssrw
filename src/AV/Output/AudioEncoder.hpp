@@ -26,7 +26,7 @@ class AudioEncoder : public BaseEncoder {
 
 private:
 	struct SampleFormatData {
-		QString m_name;
+		std::string m_name;
 		AVSampleFormat m_format;
 	};
 
@@ -56,8 +56,8 @@ public:
 	unsigned int GetSampleRate();
 
 public:
-	static bool AVCodecIsSupported(const QString& codec_name);
-	static void PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<QString, QString> >& codec_options,
+	static bool AVCodecIsSupported(const std::string& codec_name);
+	static void PrepareStream(AVStream* stream, AVCodecContext* codec_context, AVCodec* codec, AVDictionary** options, const std::vector<std::pair<std::string, std::string> >& codec_options,
 							  unsigned int bit_rate, unsigned int channels, unsigned int sample_rate);
 
 private:

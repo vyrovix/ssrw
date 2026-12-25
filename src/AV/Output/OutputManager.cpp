@@ -19,17 +19,22 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "OutputManager.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 
 const size_t OutputManager::THROTTLE_THRESHOLD_FRAMES = 20;
 const size_t OutputManager::THROTTLE_THRESHOLD_PACKETS = 100;
 
-static QString GetNewFragmentFile(const QString& file, unsigned int fragment_number) {
-	QFileInfo fi(file);
-	QString newfile;
-	newfile = fi.path() + "/" + fi.completeBaseName() + QString("-%1").arg(fragment_number, 8, 10, QLatin1Char('0'));
-	if(!fi.suffix().isEmpty())
-		newfile += "." + fi.suffix();
+static std::string GetNewFragmentFile(const std::string& file, unsigned int fragment_number) {
+	size_t slash = file.rfind('/');
+	std::string dir = (slash == std::string::npos)? "." : file.substr(0, slash);
+	std::string name = (slash == std::string::npos)? file : file.substr(slash + 1);
+	size_t dot = name.rfind('.');
+	std::string suffix = (dot == std::string::npos)? "" : name.substr(dot + 1);
+	char number[16];
+	snprintf(number, sizeof(number), "-%08u", fragment_number);
+	std::string newfile = dir + "/" + name.substr(0, dot) + number;
+	if(!suffix.empty())
+		newfile += "." + suffix;
 	return newfile;
 }
 
@@ -67,7 +72,7 @@ OutputManager::~OutputManager() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[OutputManager::~OutputManager] " + Logger::tr("Stopping fragment thread ..."));
+		Log::Info("[OutputManager::~OutputManager] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping fragment thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -263,7 +268,7 @@ void OutputManager::StartFragment() {
 
 	// create new muxer and encoders
 	// we can't hold the lock while doing this because this could take some time
-	QString filename;
+	std::string filename;
 	if(m_fragmented) {
 		filename = GetNewFragmentFile(m_output_settings.file, fragment_number);
 	} else {
@@ -272,10 +277,10 @@ void OutputManager::StartFragment() {
 	std::unique_ptr<Muxer> muxer(new Muxer(m_output_settings.container_avname, filename));
 	VideoEncoder *video_encoder = NULL;
 	AudioEncoder *audio_encoder = NULL;
-	if(!m_output_settings.video_codec_avname.isEmpty())
+	if(!m_output_settings.video_codec_avname.empty())
 		video_encoder = muxer->AddVideoEncoder(m_output_settings.video_codec_avname, m_output_settings.video_options, m_output_settings.video_kbit_rate * 1000,
 											   m_output_settings.video_width, m_output_settings.video_height, m_output_settings.video_frame_rate);
-	if(!m_output_settings.audio_codec_avname.isEmpty())
+	if(!m_output_settings.audio_codec_avname.empty())
 		audio_encoder = muxer->AddAudioEncoder(m_output_settings.audio_codec_avname, m_output_settings.audio_options, m_output_settings.audio_kbit_rate * 1000,
 											   m_output_settings.audio_channels, m_output_settings.audio_sample_rate);
 	muxer->Start();
@@ -344,7 +349,7 @@ void OutputManager::StopFragment() {
 void OutputManager::FragmentThread() {
 	try {
 
-		Logger::LogInfo("[OutputManager::FragmentThread] " + Logger::tr("Fragment thread started."));
+		Log::Info("[OutputManager::FragmentThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Fragment thread started.")));
 
 		while(!m_should_stop) {
 
@@ -362,11 +367,11 @@ void OutputManager::FragmentThread() {
 
 			// do what needs to be done
 			if(next_fragment) {
-				Logger::LogInfo("[OutputManager::FragmentThread] " + Logger::tr("Next fragment ..."));
+				Log::Info("[OutputManager::FragmentThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Next fragment ...")));
 				StopFragment();
 				StartFragment();
 			} else if(finishing) {
-				Logger::LogInfo("[OutputManager::FragmentThread] " + Logger::tr("Finishing ..."));
+				Log::Info("[OutputManager::FragmentThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Finishing ...")));
 				StopFragment();
 				break;
 			} else {
@@ -378,13 +383,13 @@ void OutputManager::FragmentThread() {
 		// tell the others that we're done
 		m_is_done = true;
 
-		Logger::LogInfo("[OutputManager::FragmentThread] " + Logger::tr("Fragment thread stopped."));
+		Log::Info("[OutputManager::FragmentThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Fragment thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[OutputManager::FragmentThread] " + Logger::tr("Exception '%1' in fragment thread.").arg(e.what()));
+		Log::Error("[OutputManager::FragmentThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in fragment thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[OutputManager::FragmentThread] " + Logger::tr("Unknown exception in fragment thread."));
+		Log::Error("[OutputManager::FragmentThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in fragment thread.")));
 	}
 }

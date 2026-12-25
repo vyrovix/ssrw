@@ -19,7 +19,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "FastScaler.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "CPUFeatures.hpp"
 #include "TempBuffer.hpp"
@@ -126,8 +126,8 @@ void FastScaler::Scale(unsigned int in_width, unsigned int in_height, AVPixelFor
 
 	if(m_warn_swscale) {
 		m_warn_swscale = false;
-		Logger::LogWarning("[FastScaler::Scale] " + Logger::tr("Warning: No fast pixel format conversion available (%1,%2 -> %3,%4), using swscale instead. "
-															   "This is not a problem, but performance will be worse.").arg(in_format).arg(in_colorspace).arg(out_format).arg(out_colorspace));
+		Log::Warning("[FastScaler::Scale] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: No fast pixel format conversion available (%1,%2 -> %3,%4), using swscale instead. "
+															   "This is not a problem, but performance will be worse.")), {Log::Str(in_format), Log::Str(in_colorspace), Log::Str(out_format), Log::Str(out_colorspace)}));
 	}
 
 	m_sws_context = sws_getCachedContext(m_sws_context,
@@ -135,7 +135,7 @@ void FastScaler::Scale(unsigned int in_width, unsigned int in_height, AVPixelFor
 										 out_width, out_height, out_format,
 										 SWS_BILINEAR, NULL, NULL, NULL);
 	if(m_sws_context == NULL) {
-		Logger::LogError("[FastScaler::Scale] " + Logger::tr("Error: Can't get swscale context!", "Don't translate 'swscale'"));
+		Log::Error("[FastScaler::Scale] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get swscale context!"), "Don't translate 'swscale'"));
 		throw LibavException();
 	}
 	sws_setColorspaceDetails(m_sws_context,
@@ -157,8 +157,8 @@ void FastScaler::Convert_BGRA_YUV444(unsigned int width, unsigned int height, co
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Convert_BGRA_YUV444] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																					 "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Convert_BGRA_YUV444] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																					 "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Convert_BGRA_YUV444_Fallback(width, height, in_data, in_stride, out_data, out_stride);
 		}
@@ -182,8 +182,8 @@ void FastScaler::Convert_BGRA_YUV422(unsigned int width, unsigned int height, co
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Convert_BGRA_YUV422] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																					 "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Convert_BGRA_YUV422] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																					 "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Convert_BGRA_YUV422_Fallback(width, height, in_data, in_stride, out_data, out_stride);
 		}
@@ -207,8 +207,8 @@ void FastScaler::Convert_BGRA_YUV420(unsigned int width, unsigned int height, co
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Convert_BGRA_YUV420] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																					 "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Convert_BGRA_YUV420] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																					 "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Convert_BGRA_YUV420_Fallback(width, height, in_data, in_stride, out_data, out_stride);
 		}
@@ -231,8 +231,8 @@ void FastScaler::Convert_BGRA_NV12(unsigned int width, unsigned int height, cons
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Convert_BGRA_NV12] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																				   "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Convert_BGRA_NV12] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																				   "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Convert_BGRA_NV12_Fallback(width, height, in_data, in_stride, out_data, out_stride);
 		}
@@ -253,8 +253,8 @@ void FastScaler::Convert_BGRA_BGR(unsigned int width, unsigned int height, const
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Convert_BGRA_BGR] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																				  "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Convert_BGRA_BGR] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																				  "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Convert_BGRA_BGR_Fallback(width, height, in_data, in_stride, out_data, out_stride);
 		}
@@ -276,8 +276,8 @@ void FastScaler::Scale_BGRA(unsigned int in_width, unsigned int in_height, const
 		} else {
 			if(m_warn_alignment) {
 				m_warn_alignment = false;
-				Logger::LogWarning("[FastScaler::Scale_BGRA] " + Logger::tr("Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
-																			 "This is not a problem, but performance will be worse.", "Don't translate 'fallback'"));
+				Log::Warning("[FastScaler::Scale_BGRA] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Memory is not properly aligned for SSE, using fallback converter instead. "
+																			 "This is not a problem, but performance will be worse."), "Don't translate 'fallback'"));
 			}
 			Scale_BGRA_Fallback(in_width, in_height, in_data, in_stride, out_width, out_height, out_data, out_stride);
 		}

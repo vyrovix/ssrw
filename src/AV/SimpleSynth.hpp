@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Core.hpp"
 
 #if SSR_USE_ALSA
 
@@ -42,7 +42,7 @@ private:
 	typedef MutexDataPair<SharedData>::Lock SharedLock;
 
 private:
-	QString m_sink_name;
+	std::string m_sink_name;
 	unsigned int m_sample_rate;
 
 	snd_pcm_t *m_alsa_pcm;
@@ -53,7 +53,7 @@ private:
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
-	SimpleSynth(const QString& sink_name, unsigned int sample_rate);
+	SimpleSynth(const std::string& sink_name, unsigned int sample_rate);
 	~SimpleSynth();
 
 	// This function is thread-safe.

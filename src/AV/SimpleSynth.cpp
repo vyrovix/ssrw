@@ -21,7 +21,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #if SSR_USE_ALSA
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "SampleCast.hpp"
 
 #include <sched.h>
@@ -38,7 +38,7 @@ static void MakeThreadHighPriority() {
 	if(rt_limit > 0) {
 		int priority = std::min(10, rt_limit);
 		if(sched_setscheduler(0, SCHED_FIFO, (sched_param*) &priority) == 0) {
-			Logger::LogInfo("[MakeThreadHighPriority] " + Logger::tr("Using real-time priority."));
+			Log::Info("[MakeThreadHighPriority] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using real-time priority.")));
 			return;
 		}
 	}
@@ -48,25 +48,25 @@ static void MakeThreadHighPriority() {
 	int nice_limit = (limit.rlim_cur == RLIM_INFINITY)? std::numeric_limits<int>::min() : 20 - limit.rlim_cur; // see man page
 	if(nice_limit < 0) {
 		if(setpriority(PRIO_PROCESS, 0, std::max(-10, nice_limit)) == 0) {
-			Logger::LogInfo("[MakeThreadHighPriority] " + Logger::tr("Using nice priority.", "Don't translate 'nice', it's a UNIX parameter that defines the priority of a process."));
+			Log::Info("[MakeThreadHighPriority] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using nice priority."), "Don't translate 'nice', it's a UNIX parameter that defines the priority of a process."));
 			return;
 		}
 	}
 
-	Logger::LogWarning("[MakeThreadHighPriority] " + Logger::tr("Warning: Can't increase the thread priority."));
+	Log::Warning("[MakeThreadHighPriority] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Can't increase the thread priority.")));
 #endif
 }
 
 static void ALSARecoverAfterUnderrun(snd_pcm_t* pcm) {
 	// this is not really a problem so don't show the warning
-	//Logger::LogWarning("[ALSARecoverAfterUnderrun] " + Logger::tr("Warning: An underrun has occurred, some samples were too late.", "Don't translate 'underrun'"));
+	//Log::Warning("[ALSARecoverAfterUnderrun] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: An underrun has occurred, some samples were too late."), "Don't translate 'underrun'"));
 	if(snd_pcm_prepare(pcm) < 0) {
-		Logger::LogError("[ALSARecoverAfterUnderrun] " + Logger::tr("Error: Can't recover device after underrun!", "Don't translate 'underrun'"));
+		Log::Error("[ALSARecoverAfterUnderrun] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't recover device after underrun!"), "Don't translate 'underrun'"));
 		throw ALSAException();
 	}
 }
 
-SimpleSynth::SimpleSynth(const QString& sink_name, unsigned int sample_rate) {
+SimpleSynth::SimpleSynth(const std::string& sink_name, unsigned int sample_rate) {
 
 	m_sink_name = sink_name;
 	m_sample_rate = sample_rate;
@@ -88,7 +88,7 @@ SimpleSynth::~SimpleSynth() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[SimpleSynth::~SimpleSynth] " + Logger::tr("Stopping synth thread ..."));
+		Log::Info("[SimpleSynth::~SimpleSynth] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping synth thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -120,75 +120,72 @@ void SimpleSynth::Init() {
 		}
 
 		// open PCM device
-		if(snd_pcm_open(&m_alsa_pcm, m_sink_name.toUtf8().constData(), SND_PCM_STREAM_PLAYBACK, 0) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't open PCM device!"));
+		if(snd_pcm_open(&m_alsa_pcm, m_sink_name.c_str(), SND_PCM_STREAM_PLAYBACK, 0) < 0) {
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open PCM device!")));
 			throw ALSAException();
 		}
 		if(snd_pcm_hw_params_any(m_alsa_pcm, alsa_hw_params) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't get PCM hardware parameters!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get PCM hardware parameters!")));
 			throw ALSAException();
 		}
 
 		// set access type
 		if(snd_pcm_hw_params_set_access(m_alsa_pcm, alsa_hw_params, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set access type!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set access type!")));
 			throw ALSAException();
 		}
 
 		// set sample format
 		if(snd_pcm_hw_params_set_format(m_alsa_pcm, alsa_hw_params, SND_PCM_FORMAT_S16_LE) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set sample format!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set sample format!")));
 			throw ALSAException();
 		}
 
 		// set sample rate
 		unsigned int sample_rate = m_sample_rate;
 		if(snd_pcm_hw_params_set_rate_near(m_alsa_pcm, alsa_hw_params, &sample_rate, NULL) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set sample rate!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set sample rate!")));
 			throw ALSAException();
 		}
 		if(sample_rate != m_sample_rate) {
-			Logger::LogWarning("[SimpleSynth::Init] " + Logger::tr("Warning: Sample rate %1 is not supported, using %2 instead. "
-																	"This is not a problem.")
-							   .arg(m_sample_rate).arg(sample_rate));
+			Log::Warning("[SimpleSynth::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Sample rate %1 is not supported, using %2 instead. "
+																	"This is not a problem.")), {Log::Str(m_sample_rate), Log::Str(sample_rate)}));
 			m_sample_rate = sample_rate;
 		}
 
 		// set channel count
 		if(snd_pcm_hw_params_set_channels(m_alsa_pcm, alsa_hw_params, 1) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set channel count!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set channel count!")));
 			throw ALSAException();
 		}
 
 		// set period size
 		snd_pcm_uframes_t period_size = m_period_size;
 		if(snd_pcm_hw_params_set_period_size_near(m_alsa_pcm, alsa_hw_params, &period_size, NULL) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set period size!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set period size!")));
 			throw ALSAException();
 		}
 		if(period_size != m_period_size) {
-			Logger::LogWarning("[SimpleSynth::Init] " + Logger::tr("Warning: Period size %1 is not supported, using %2 instead. "
-																	"This is not a problem.")
-							   .arg(m_period_size).arg(period_size));
+			Log::Warning("[SimpleSynth::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Period size %1 is not supported, using %2 instead. "
+																	"This is not a problem.")), {Log::Str(m_period_size), Log::Str(period_size)}));
 			m_period_size = period_size;
 		}
 
 		// set buffer size
 		snd_pcm_uframes_t buffer_size = m_buffer_size;
 		if(snd_pcm_hw_params_set_buffer_size_near(m_alsa_pcm, alsa_hw_params, &buffer_size) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't set buffer size!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set buffer size!")));
 			throw ALSAException();
 		}
 		if(buffer_size != m_buffer_size) {
-			Logger::LogWarning("[SimpleSynth::Init] " + Logger::tr("Warning: Buffer size %1 is not supported, using %2 instead. "
-																  "This is not a problem.")
-							   .arg(m_buffer_size).arg(buffer_size));
+			Log::Warning("[SimpleSynth::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Buffer size %1 is not supported, using %2 instead. "
+																  "This is not a problem.")), {Log::Str(m_buffer_size), Log::Str(buffer_size)}));
 			m_buffer_size = buffer_size;
 		}
 
 		// apply parameters
 		if(snd_pcm_hw_params(m_alsa_pcm, alsa_hw_params) < 0) {
-			Logger::LogError("[SimpleSynth::Init] " + Logger::tr("Error: Can't apply PCM hardware parameters!"));
+			Log::Error("[SimpleSynth::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't apply PCM hardware parameters!")));
 			throw ALSAException();
 		}
 
@@ -221,7 +218,7 @@ void SimpleSynth::Free() {
 void SimpleSynth::SynthThread() {
 	try {
 
-		Logger::LogInfo("[SimpleSynth::SynthThread] " + Logger::tr("Synth thread started."));
+		Log::Info("[SimpleSynth::SynthThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Synth thread started.")));
 
 		MakeThreadHighPriority();
 
@@ -274,7 +271,7 @@ void SimpleSynth::SynthThread() {
 				if(samples_written == -EPIPE) {
 					ALSARecoverAfterUnderrun(m_alsa_pcm);
 				} else {
-					Logger::LogError("[SimpleSynth::SynthThread] " + Logger::tr("Error: Can't write samples!"));
+					Log::Error("[SimpleSynth::SynthThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't write samples!")));
 					throw ALSAException();
 				}
 				continue;
@@ -282,14 +279,14 @@ void SimpleSynth::SynthThread() {
 
 		}
 
-		Logger::LogInfo("[SimpleSynth::SynthThread] " + Logger::tr("Synth thread stopped."));
+		Log::Info("[SimpleSynth::SynthThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Synth thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[SimpleSynth::SynthThread] " + Logger::tr("Exception '%1' in synth thread.").arg(e.what()));
+		Log::Error("[SimpleSynth::SynthThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in synth thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[SimpleSynth::SynthThread] " + Logger::tr("Unknown exception in synth thread."));
+		Log::Error("[SimpleSynth::SynthThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in synth thread.")));
 	}
 }
 
