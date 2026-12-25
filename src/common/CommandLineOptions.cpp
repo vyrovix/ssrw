@@ -28,30 +28,44 @@ void PrintOptionHelp() {
 	Logger::LogInfo(OPTION_HELP);
 }
 
+// implemented in rust-src/app_paths.rs
+extern "C" {
+char* ssr_user_dir(const char* subdir);
+char* ssr_settings_file();
+char* ssr_new_log_file(int64_t cutoff, const char* timestamp);
+char* ssr_stats_file();
+void ssr_string_free(char* string);
+}
+
+static QString TakePath(char* path) {
+	if(path == NULL) {
+		Logger::LogError("[GetApplicationUserDir] " + Logger::tr("Error: Can't create configuration directory!"));
+		throw 0;
+	}
+	QString result = QFile::decodeName(path);
+	ssr_string_free(path);
+	return result;
+}
+
 QString DefaultSettingsFile() {
-	return GetApplicationUserDir() + "/settings.conf";
+	return TakePath(ssr_settings_file());
 }
 
 QString DefaultLogFile() {
-
-	// delete old log files
-	QDateTime now = QDateTime::currentDateTime();
-	QDir dir(GetApplicationUserDir("logs"));
-	dir.setFilter(QDir::Files | QDir::NoDotAndDotDot);
-	dir.setNameFilters(QStringList("log-*.txt"));
-	for(QFileInfo fileinfo : dir.entryInfoList()) {
-		if(fileinfo.lastModified().daysTo(now) > 30) {
-			QFile(fileinfo.filePath()).remove();
-		}
-	}
-
-	// create new log file
-	return dir.path() + "/log-" + now.toString("yyyy-MM-dd_hh.mm.ss") + ".txt";
-
+	time_t now = time(NULL);
+	tm local;
+	localtime_r(&now, &local);
+	char timestamp[32];
+	strftime(timestamp, sizeof(timestamp), "%Y-%m-%d_%H.%M.%S", &local);
+	// logs from more than 30 calendar days ago are deleted
+	local.tm_mday -= 30;
+	local.tm_hour = local.tm_min = local.tm_sec = 0;
+	local.tm_isdst = -1;
+	return TakePath(ssr_new_log_file(mktime(&local), timestamp));
 }
 
 QString DefaultStatsFile() {
-	return "/dev/shm/simplescreenrecorder-stats-" + QString::number(QCoreApplication::applicationPid());
+	return TakePath(ssr_stats_file());
 }
 
 CommandLineOptions::CommandLineOptions() {
@@ -157,21 +171,5 @@ QString GetApplicationSystemDir(const QString& subdir) {
 }
 
 QString GetApplicationUserDir(const QString& subdir) {
-	QString dir = QDir::homePath() + "/.ssr";
-	if(!QDir(dir).exists()) {
-		QString xdg_config_home = getenv("XDG_CONFIG_HOME");
-		if(xdg_config_home.isEmpty())
-			xdg_config_home = QDir::homePath() + "/.config";
-
-		QString dir2 = xdg_config_home + "/simplescreenrecorder";
-		if(QDir(dir2).exists())
-			dir = dir2;
-	}
-	if(!subdir.isEmpty())
-		dir += "/" + subdir;
-	if(!QDir::root().mkpath(dir)) {
-		Logger::LogError("[GetApplicationUserDir] " + Logger::tr("Error: Can't create configuration directory!"));
-		throw 0;
-	}
-	return dir;
+	return TakePath(ssr_user_dir(QFile::encodeName(subdir).constData()));
 }

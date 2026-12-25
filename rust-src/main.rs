@@ -1,7 +1,9 @@
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
+mod app_paths;
 mod record_rules;
+mod stdin_commands;
 
 unsafe extern "C" {
     fn ssr_cpp_main(argc: c_int, argv: *mut *mut c_char) -> c_int;

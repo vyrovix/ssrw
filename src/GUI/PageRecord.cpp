@@ -19,6 +19,14 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "PageRecord.hpp"
 #include "RecordRules.hpp"
+#include "StdinCommands.hpp"
+
+// Called on the Rust reader thread, so it only queues work for the GUI thread.
+static void StdinCallback(void* context, int kind, const char* data, size_t size) {
+	PageRecord *page = static_cast<PageRecord*>(context);
+	QString line = QString::fromUtf8(data, size);
+	QMetaObject::invokeMethod(page, [page, kind, line]() { page->OnStdinEvent(kind, line); }, Qt::QueuedConnection);
+}
 
 #include "CommandLineOptions.hpp"
 #include "Icons.hpp"
@@ -410,8 +418,7 @@ PageRecord::PageRecord(MainWindow* main_window)
 		layout2->addWidget(button_save);
 	}
 
-	m_stdin_notifier = new QSocketNotifier(0, QSocketNotifier::Read, this);
-	connect(m_stdin_notifier, SIGNAL(activated(int)), this, SLOT(OnStdin()));
+	ssr_stdin_start(StdinCallback, this);
 
 	m_timer_schedule = new QTimer(this);
 	m_timer_schedule->setSingleShot(true);
@@ -433,6 +440,7 @@ PageRecord::PageRecord(MainWindow* main_window)
 }
 
 PageRecord::~PageRecord() {
+	ssr_stdin_stop();
 	StopPage(false);
 }
 
@@ -1250,17 +1258,6 @@ void PageRecord::UpdatePreview() {
 	}
 }
 
-QString PageRecord::ReadStdinCommand() {
-	for(int i = 0; i < m_stdin_buffer.size(); ++i) {
-		if(m_stdin_buffer[i] == '\n') {
-			QString command = QString::fromUtf8(m_stdin_buffer.data(), i);
-			m_stdin_buffer = QByteArray(m_stdin_buffer.data() + i + 1, m_stdin_buffer.size() - i - 1);
-			return command;
-		}
-	}
-	return QString();
-}
-
 void PageRecord::OnUpdateHotkeyFields() {
 	bool enabled = IsHotkeyEnabled();
 	GroupEnabled({m_checkbox_hotkey_ctrl, m_checkbox_hotkey_shift, m_checkbox_hotkey_alt, m_checkbox_hotkey_super, m_combobox_hotkey_key}, enabled);
@@ -1453,49 +1450,25 @@ void PageRecord::OnPreviewStartStop() {
 	OnUpdateRecordingFrame();
 }
 
-void PageRecord::OnStdin() {
+void PageRecord::OnStdinEvent(int kind, const QString& line) {
 
-	// get available length
-	int len, res;
-	do {
-		res = ioctl(0, FIONREAD, &len);
-	} while(res == -1 && errno == EINTR);
-	if(res == -1) {
-		Logger::LogError("[PageRecord::OnStdin] " + tr("Standard input read error (%1).").arg("ioctl"));
-		m_stdin_notifier->setEnabled(false);
-		return;
-	}
-	if(len == 0) {
-		Logger::LogInfo("[PageRecord::OnStdin] " + tr("Standard input closed (%1).").arg("ioctl"));
-		m_stdin_notifier->setEnabled(false);
-		return;
-	}
-
-	// read data
-	QByteArray buffer(len, 0);
-	ssize_t bytes;
-	do {
-		bytes = read(0, buffer.data(), buffer.size());
-	} while(bytes == -1 && errno == EINTR);
-	if(bytes == -1) {
-		Logger::LogError("[PageRecord::OnStdin] " + tr("Standard input read error (%1).").arg("read"));
-		m_stdin_notifier->setEnabled(false);
-		return;
-	}
-	if(bytes == 0) {
+	if(kind == SSR_STDIN_CLOSED) {
 		Logger::LogInfo("[PageRecord::OnStdin] " + tr("Standard input closed (%1).").arg("read"));
-		m_stdin_notifier->setEnabled(false);
 		return;
 	}
-	m_stdin_buffer.append(buffer.data(), bytes);
+	if(kind == SSR_STDIN_FAILED) {
+		Logger::LogError("[PageRecord::OnStdin] " + tr("Standard input read error (%1).").arg("read"));
+		return;
+	}
+	m_stdin_commands.append(line);
 
-	// process commands
+	// process commands (a command may open a dialog, so don't run the next one inside it)
 	if(!m_stdin_reentrant) {
 		m_stdin_reentrant = true;
 		for( ; ; ) {
-			QString command = ReadStdinCommand();
-			if(command.isNull())
+			if(m_stdin_commands.isEmpty())
 				break;
+			QString command = m_stdin_commands.takeFirst();
 			Logger::LogInfo("[PageRecord::OnStdin] " + tr("Received command '%1'.").arg(command));
 			if(command == "record-start") {
 				OnRecordStart();

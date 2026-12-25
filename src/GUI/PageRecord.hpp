@@ -172,8 +172,7 @@ private:
 	QAction *m_systray_action_start_pause, *m_systray_action_cancel, *m_systray_action_save;
 	QAction *m_systray_action_show_hide, *m_systray_action_quit;
 
-	QSocketNotifier *m_stdin_notifier;
-	QByteArray m_stdin_buffer;
+	QStringList m_stdin_commands;
 	bool m_stdin_reentrant;
 
 	QTimer *m_timer_schedule, *m_timer_update_info;
@@ -210,7 +209,6 @@ private:
 	void UpdateSchedule();
 	void UpdatePreview();
 
-	QString ReadStdinCommand();
 
 public:
 	inline enum_schedule_time_zone GetScheduleTimeZone() { return m_schedule_time_zone; }
@@ -249,6 +247,9 @@ public slots:
 #endif
 	void OnUpdateRecordingFrame();
 
+public:
+	void OnStdinEvent(int kind, const QString& line); // runs on the GUI thread
+
 public slots:
 	void OnRecordStart();
 	void OnRecordPause();
@@ -263,7 +264,6 @@ public slots:
 	void OnPreviewStartStop();
 
 private slots:
-	void OnStdin();
 	void OnUpdateInformation();
 	void OnNewLogLine(Logger::enum_type type, QString string);
 
