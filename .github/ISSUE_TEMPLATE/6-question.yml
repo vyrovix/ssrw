@@ -1,0 +1,30 @@
+name: Question
+description: Ask about usage, behavior, implementation, or the project.
+labels:
+- 'Type: 6-Question'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: textarea
+  id: question
+  attributes:
+    label: "Your Question:"
+    description: Ask as specifically as you can.
+  validations:
+    required: true
+- type: textarea
+  id: context
+  attributes:
+    label: "Context:"
+    description: What you've tried or read, and your setup if relevant.
+  validations:
+    required: false

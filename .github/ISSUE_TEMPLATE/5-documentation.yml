@@ -1,0 +1,42 @@
+name: Documentation
+description: Improve, correct, or add documentation.
+labels:
+- 'Type: 5-Documentation'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: dropdown
+  id: kind
+  attributes:
+    label: "Change Type:"
+    options:
+    - Correction
+    - Missing documentation
+    - Clarification
+    - Outdated information
+    - Translation
+  validations:
+    required: true
+- type: textarea
+  id: problem
+  attributes:
+    label: "What is Wrong or Missing:"
+    description: Say where it is (file, section or UI text).
+  validations:
+    required: true
+- type: textarea
+  id: suggestion
+  attributes:
+    label: "Suggested Change:"
+    description: Proposed wording or an outline.
+  validations:
+    required: false

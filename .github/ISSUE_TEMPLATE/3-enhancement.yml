@@ -1,0 +1,37 @@
+name: Enhancement
+description: Improve existing functionality.
+labels:
+- 'Type: 3-Enhancement'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: textarea
+  id: current
+  attributes:
+    label: "Current Behavior:"
+    description: What works now, and what falls short?
+  validations:
+    required: true
+- type: textarea
+  id: proposed
+  attributes:
+    label: "Proposed Improvement:"
+    description: How should it work, and why is that better?
+  validations:
+    required: true
+- type: textarea
+  id: extra
+  attributes:
+    label: "Additional Context:"
+    description: Screenshots, measurements or examples.
+  validations:
+    required: false

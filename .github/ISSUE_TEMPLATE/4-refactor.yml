@@ -1,0 +1,44 @@
+name: Refactor
+description: Restructure code with minimal changes to behavior.
+labels:
+- 'Type: 4-Refactor'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: textarea
+  id: problem
+  attributes:
+    label: "Affected Code and Problem:"
+    description: Which files or classes, and what is wrong with them?
+  validations:
+    required: true
+- type: textarea
+  id: approach
+  attributes:
+    label: "Proposed Approach:"
+    description: How should it be restructured?
+  validations:
+    required: true
+- type: textarea
+  id: behavior
+  attributes:
+    label: "Behavior Changes and Testing:"
+    description: What may change for users, and how will we check nothing broke?
+  validations:
+    required: true
+- type: textarea
+  id: extra
+  attributes:
+    label: "Additional Context:"
+    description: Risks, dependencies or related issues.
+  validations:
+    required: false

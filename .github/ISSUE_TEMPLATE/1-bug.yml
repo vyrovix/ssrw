@@ -1,0 +1,77 @@
+name: Bug Report
+description: Something isn't working.
+labels:
+- 'Type: 1-Bug'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: textarea
+  id: description
+  attributes:
+    label: "What Happened:"
+    description: Describe the problem and what you expected instead.
+  validations:
+    required: true
+- type: textarea
+  id: steps
+  attributes:
+    label: "Steps To Reproduce:"
+    description: List the steps and say how often it happens.
+    value: |
+      1. Start ssrw (list any additional cmd options)
+      2. ...
+      How Often: (ex: always/sometimes/rarely)
+  validations:
+    required: true
+- type: textarea
+  id: specs
+  attributes:
+    label: "Computer Specs:"
+    description: Fill in what you can manually or use the `fastfetch` command.
+    value: |
+      SSRW Version or Commit: (ex: 0.4.4 or 444f73)
+      OS: (ex: Ubuntu 26.02 LTS)
+      Kernel Version: (ex: Linux 6.18)
+      Desktop or compositor and version: (ex: GNOME)
+      Session Type: (ex: Wayland/XWayland/X11)
+      Hardware Info: (ex: CPU, GPU, RAM)
+      GPU and driver: (ex: NVIDIA driver version)
+  validations:
+    required: true
+- type: textarea
+  id: settings
+  attributes:
+    label: "Recording Settings:"
+    description: Fill out the recording settings you used. If not applicable to your bug report write 'N/A'.
+    value: |
+      Backend (X11/OpenGL/V4L2/PipeWire/Wayland):
+      Capture source: (ex: whole-screeen/single-window)
+      Container: (ex: mp4/mkv)
+      Video codec and frame rate:
+      Audio codec and backend:
+  validations:
+    required: false
+- type: textarea
+  id: logs
+  attributes:
+    label: "Log Output:"
+    description: Paste the log from the ssrw window or terminal. Remove any private information.
+    render: shell
+  validations:
+    required: false
+- type: textarea
+  id: extra
+  attributes:
+    label: "Additional Context:"
+    description: Screenshots, sample files, or what changed (e.g. a system upgrade).
+  validations:
+    required: false

@@ -1,0 +1,37 @@
+name: Feature Request
+description: Suggest a new feature or capability.
+labels:
+- 'Type: 2-Feature'
+body:
+- type: checkboxes
+  id: checks
+  attributes:
+    label: "Before Submitting:"
+    options:
+    - label: I searched open and closed issues and found no duplicate.
+      required: false
+    - label: I reviewed my issue to check for and fix any errors.
+      required: false
+    - label: I agree that I mindlessly checked all the boxes without actually reading them.
+      required: false
+- type: textarea
+  id: problem
+  attributes:
+    label: "Problem or Use Case:"
+    description: What are you trying to do that ssrw doesn't support?
+  validations:
+    required: true
+- type: textarea
+  id: solution
+  attributes:
+    label: "Proposed Feature:"
+    description: How should it work?
+  validations:
+    required: true
+- type: textarea
+  id: extra
+  attributes:
+    label: "Additional Context:"
+    description: Alternatives tried, mockups or examples.
+  validations:
+    required: false
