@@ -116,14 +116,19 @@ fn open(record_cursor: bool) -> Result<Portal> {
         ("session_handle_token", Value::from(session_token.as_str())),
     ]);
     let mut results = request(&bus, "CreateSession", &id, &(options,))?;
-    let value = results.remove("session_handle").ok_or("The portal returned no session.")?;
+    let value = results
+        .remove("session_handle")
+        .ok_or("The portal returned no session.")?;
     // The portal's original API used a string for this object path.
     let handle = match &*value {
         Value::Str(text) => text.to_string(),
         Value::ObjectPath(path) => path.to_string(),
         _ => return Err("The portal returned an invalid session.".into()),
     };
-    let session = Session { bus: bus.clone(), handle };
+    let session = Session {
+        bus: bus.clone(),
+        handle,
+    };
     let path = ObjectPath::try_from(session.handle.as_str())?;
 
     let id = token();
@@ -146,9 +151,14 @@ fn open(record_cursor: bool) -> Result<Portal> {
     let id = token();
     let options: Options = HashMap::from([("handle_token", Value::from(id.as_str()))]);
     let mut results = request(&bus, "Start", &id, &(&path, "", options))?;
-    let streams = results.remove("streams").ok_or("The portal returned no PipeWire streams.")?;
+    let streams = results
+        .remove("streams")
+        .ok_or("The portal returned no PipeWire streams.")?;
     let streams = <Vec<(u32, Results)>>::try_from(streams)?;
-    let (node_id, properties) = streams.into_iter().next().ok_or("The portal returned no PipeWire streams.")?;
+    let (node_id, properties) = streams
+        .into_iter()
+        .next()
+        .ok_or("The portal returned no PipeWire streams.")?;
     if node_id == 0 {
         return Err("The portal did not return a valid PipeWire stream.".into());
     }
@@ -161,7 +171,13 @@ fn open(record_cursor: bool) -> Result<Portal> {
         .unwrap_or(0);
 
     let options: Options = HashMap::new();
-    let reply = bus.call_method(Some(SERVICE), PATH, Some(SCREENCAST), "OpenPipeWireRemote", &(&path, options))?;
+    let reply = bus.call_method(
+        Some(SERVICE),
+        PATH,
+        Some(SCREENCAST),
+        "OpenPipeWireRemote",
+        &(&path, options),
+    )?;
     let body = reply.body();
     let remote: OwnedFd = body.deserialize()?;
     Ok(Portal {
@@ -178,7 +194,12 @@ fn open(record_cursor: bool) -> Result<Portal> {
 /// # Safety
 /// `portal` must be writable, and `error` must hold `size` bytes (at least 1).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ssr_portal_open(record_cursor: bool, portal: *mut Portal, error: *mut c_char, size: usize) -> bool {
+pub unsafe extern "C" fn ssr_portal_open(
+    record_cursor: bool,
+    portal: *mut Portal,
+    error: *mut c_char,
+    size: usize,
+) -> bool {
     match open(record_cursor) {
         Ok(result) => {
             unsafe { portal.write(result) };
