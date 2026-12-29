@@ -156,7 +156,7 @@ void DialogGLInject::OnWriteBack() {
 }
 
 void DialogGLInject::OnLaunchNow() {
-	if(!GLInjectInput::LaunchApplication(m_lineedit_channel->text(), m_checkbox_relax_permissions->isChecked(), m_lineedit_command->text(), m_lineedit_working_directory->text())) {
+	if(!GLInjectInput::LaunchApplication(m_lineedit_channel->text().toStdString(), m_checkbox_relax_permissions->isChecked(), m_lineedit_command->text().toStdString(), QFile::encodeName(m_lineedit_working_directory->text()).toStdString())) {
 		QMessageBox::critical(NULL, MainWindow::WINDOW_CAPTION, Logger::tr("The application could not be launched."), QMessageBox::Ok);
 	}
 }

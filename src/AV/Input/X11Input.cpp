@@ -221,6 +221,11 @@ X11Input::~X11Input() {
 
 }
 
+void X11Input::SetRectangleCallback(std::function<void()> callback) {
+	std::lock_guard<std::mutex> lock(m_callback_mutex);
+	m_rectangle_callback = std::move(callback);
+}
+
 void X11Input::GetCurrentRectangle(unsigned int *x, unsigned int *y, unsigned int *width, unsigned int *height) {
 	SharedLock lock(&m_shared_data);
 	*x = lock->m_current_x;
@@ -525,7 +530,11 @@ void X11Input::InputThread() {
 					lock->m_current_y = grab_y;
 					lock->m_current_width = grab_width;
 					lock->m_current_height = grab_height;
-					emit CurrentRectangleChanged();
+					{
+					std::lock_guard<std::mutex> lock(m_callback_mutex);
+					if(m_rectangle_callback)
+						m_rectangle_callback();
+				}
 				}
 			}
 

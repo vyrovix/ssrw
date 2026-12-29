@@ -23,8 +23,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "SourceSink.hpp"
 #include "MutexDataPair.hpp"
 
-class X11Input : public QObject, public VideoSource {
-	Q_OBJECT
+class X11Input : public VideoSource {
 
 private:
 	struct Rect {
@@ -96,7 +95,12 @@ private:
 private:
 	void InputThread();
 
-signals:
-	void CurrentRectangleChanged();
+public:
+	// called on the input thread when the captured rectangle changes
+	void SetRectangleCallback(std::function<void()> callback);
+
+private:
+	std::mutex m_callback_mutex;
+	std::function<void()> m_rectangle_callback;
 
 };

@@ -707,8 +707,8 @@ void PageRecord::StartPage() {
 		// for OpenGL recording, create the input now
 		if(m_video_backend == PageInput::VIDEO_BACKEND_GLINJECT) {
 			if(glinject_auto_launch)
-				GLInjectInput::LaunchApplication(glinject_channel, glinject_relax_permissions, glinject_command, glinject_working_directory);
-			m_gl_inject_input.reset(new GLInjectInput(glinject_channel, glinject_relax_permissions, m_video_record_cursor, glinject_limit_fps, m_video_frame_rate));
+				GLInjectInput::LaunchApplication(glinject_channel.toStdString(), glinject_relax_permissions, glinject_command.toStdString(), QFile::encodeName(glinject_working_directory).toStdString());
+			m_gl_inject_input.reset(new GLInjectInput(glinject_channel.toStdString(), glinject_relax_permissions, m_video_record_cursor, glinject_limit_fps, m_video_frame_rate));
 		}
 #endif
 
@@ -990,7 +990,9 @@ void PageRecord::StartInput() {
 		if(m_video_backend == PageInput::VIDEO_BACKEND_X11) {
 			m_x11_input.reset(new X11Input(m_video_x, m_video_y, m_video_in_width, m_video_in_height, m_video_record_cursor,
 										   m_video_x11_area == PageInput::VIDEO_X11_AREA_CURSOR, m_video_x11_follow_fullscreen));
-			connect(m_x11_input.get(), SIGNAL(CurrentRectangleChanged()), this, SLOT(OnUpdateRecordingFrame()), Qt::QueuedConnection);
+			m_x11_input->SetRectangleCallback([this]() {
+				QMetaObject::invokeMethod(this, "OnUpdateRecordingFrame", Qt::QueuedConnection);
+			});
 		}
 #if SSR_USE_OPENGL_RECORDING
 		if(m_video_backend == PageInput::VIDEO_BACKEND_GLINJECT) {

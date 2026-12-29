@@ -30,6 +30,15 @@ std::string Hex(const T& value) {
 	return stream.str();
 }
 
+// like Str, right-aligned in a field of the given width
+template<typename T>
+std::string Pad(const T& value, size_t width) {
+	std::string result = Str(value);
+	if(result.size() < width)
+		result.insert(0, width - result.size(), ' ');
+	return result;
+}
+
 // replaces %1, %2, ... with the arguments
 inline std::string Format(const std::string& text, std::initializer_list<std::string> args) {
 	std::string result;

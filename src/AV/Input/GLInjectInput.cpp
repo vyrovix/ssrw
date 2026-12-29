@@ -30,12 +30,15 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 // But it doesn't really matter, an attacker that can change GLInject options could just as easily change the actual GLInject command.
 // I copied the list of special characters from the PHP documentation:
 // http://be2.php.net/manual/en/function.escapeshellcmd.php
-static QString ShellEscape(QString str) {
-	char specials[] = "\\#&;`|*?~<>^()[]{}$\x0a\xff\""; // backslash must be first
-	for(unsigned int i = 0; i < sizeof(specials); ++i) {
-		str.replace(QChar(specials[i]), QString("\\") + QChar(specials[i]));
+static std::string ShellEscape(const std::string& str) {
+	static const std::string specials = "\\#&;`|*?~<>^()[]{}$\x0a\xff\"";
+	std::string result;
+	for(char c : str) {
+		if(specials.find(c) != std::string::npos)
+			result += '\\';
+		result += c;
 	}
-	return str;
+	return result;
 }
 
 // The highest expected latency between GLInject and the input thread.
@@ -151,7 +154,7 @@ bool ExecuteDetached(const char* command, const char* working_directory) {
 
 }
 
-GLInjectInput::GLInjectInput(const QString& channel, bool relax_permissions, bool record_cursor, bool limit_fps, unsigned int target_fps) {
+GLInjectInput::GLInjectInput(const std::string& channel, bool relax_permissions, bool record_cursor, bool limit_fps, unsigned int target_fps) {
 
 	m_channel = channel;
 	m_relax_permissions = relax_permissions;
@@ -204,19 +207,17 @@ void GLInjectInput::SetCapturing(bool capturing) {
 		lock->m_stream_reader->ChangeCaptureParameters(m_flags | ((lock->m_capturing)? GLINJECT_FLAG_CAPTURE_ENABLED : 0), m_target_fps);
 }
 
-bool GLInjectInput::LaunchApplication(const QString& channel, bool relax_permissions, const QString& command, const QString& working_directory) {
+bool GLInjectInput::LaunchApplication(const std::string& channel, bool relax_permissions, const std::string& command, const std::string& working_directory) {
 
 	// prepare command
-	QString full_command = "LD_PRELOAD=\"libssr-glinject.so\" ";
+	std::string full_command = "LD_PRELOAD=\"libssr-glinject.so\" ";
 	full_command += "SSR_CHANNEL=\"" + ShellEscape(channel) + "\" ";
 	if(relax_permissions)
 		full_command += "SSR_STREAM_RELAX_PERMISSIONS=1 ";
 	full_command += command;
 
 	// execute
-	QByteArray encoded_working_directory = QFile::encodeName(working_directory);
-	QByteArray encoded_full_command = full_command.toLocal8Bit();
-	return ExecuteDetached(encoded_full_command.constData(), (encoded_working_directory.isEmpty())? NULL : encoded_working_directory.constData());
+	return ExecuteDetached(full_command.c_str(), (working_directory.empty())? NULL : working_directory.c_str());
 
 }
 
@@ -226,7 +227,7 @@ void GLInjectInput::Init() {
 	{
 		SharedLock lock(&m_shared_data);
 		lock->m_capturing = false;
-		lock->m_stream_watcher.reset(new SSRVideoStreamWatcher(m_channel.toStdString(), m_relax_permissions));
+		lock->m_stream_watcher.reset(new SSRVideoStreamWatcher(m_channel, m_relax_permissions));
 	}
 
 	// start input thread
@@ -246,7 +247,7 @@ bool GLInjectInput::SwitchStream(SharedData* lock, const SSRVideoStream& stream)
 	try {
 
 		// create the stream reader
-		std::unique_ptr<SSRVideoStreamReader> stream_reader(new SSRVideoStreamReader(m_channel.toStdString(), stream));
+		std::unique_ptr<SSRVideoStreamReader> stream_reader(new SSRVideoStreamReader(m_channel, stream));
 
 		// initialize the stream
 		stream_reader->ChangeCaptureParameters(m_flags | ((lock->m_capturing)? GLINJECT_FLAG_CAPTURE_ENABLED : 0), m_target_fps);

@@ -31,7 +31,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 class OutputManager;
 class OutputSettings;
 class OutputFormat;
-class SyncDiagram;
+class SyncDiagramView;
 
 class Synchronizer : public VideoSink, public AudioSink {
 
@@ -100,7 +100,7 @@ private:
 
 	int64_t m_max_frames_skipped;
 
-	std::unique_ptr<SyncDiagram> m_sync_diagram;
+	std::unique_ptr<SyncDiagramView> m_sync_diagram;
 
 	std::thread m_thread;
 	MutexDataPair<VideoData> m_video_data;

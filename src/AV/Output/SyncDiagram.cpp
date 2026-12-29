@@ -18,6 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "SyncDiagram.hpp"
+#include "SyncDiagramView.hpp"
 
 #include "MainWindow.hpp"
 
@@ -154,4 +155,27 @@ void SyncDiagram::paintEvent(QPaintEvent* event) {
 void SyncDiagram::DelayedUpdate() {
 	if(!m_update_timer->isActive())
 		m_update_timer->start(50);
+}
+
+namespace {
+class SyncDiagramWindow : public SyncDiagramView {
+	SyncDiagram m_diagram;
+public:
+	SyncDiagramWindow() : m_diagram(4) {
+		m_diagram.SetChannelName(0, SyncDiagram::tr("Video in"));
+		m_diagram.SetChannelName(1, SyncDiagram::tr("Audio in"));
+		m_diagram.SetChannelName(2, SyncDiagram::tr("Video out"));
+		m_diagram.SetChannelName(3, SyncDiagram::tr("Audio out"));
+		m_diagram.show();
+	}
+	void AddBlock(size_t channel, double time_begin, double time_end, int red, int green, int blue) override {
+		m_diagram.AddBlock(channel, time_begin, time_end, QColor(red, green, blue));
+	}
+	void SetCurrentTime(size_t channel, double current_time) override { m_diagram.SetCurrentTime(channel, current_time); }
+	void Update() override { m_diagram.Update(); }
+};
+}
+
+std::unique_ptr<SyncDiagramView> CreateSyncDiagram() {
+	return std::unique_ptr<SyncDiagramView>(new SyncDiagramWindow());
 }

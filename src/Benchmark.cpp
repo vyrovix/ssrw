@@ -23,7 +23,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "CPUFeatures.hpp"
 #include "FastScaler_Convert.hpp"
 #include "FastScaler_Scale.hpp"
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "TempBuffer.hpp"
 
 #include <random>
@@ -121,7 +121,7 @@ void BenchmarkScale(unsigned int in_w, unsigned int in_h, unsigned int out_w, un
 											   out_w, out_h, AV_PIX_FMT_BGRA,
 											   SWS_BILINEAR, NULL, NULL, NULL);
 		if(sws == NULL) {
-			Logger::LogError("[BenchmarkScale] " + Logger::tr("Error: Can't get swscale context!", "Don't translate 'swscale'"));
+			Log::Error("[BenchmarkScale] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get swscale context!"), "Don't translate 'swscale'"));
 			throw LibavException();
 		}
 		sws_setColorspaceDetails(sws,
@@ -160,17 +160,13 @@ void BenchmarkScale(unsigned int in_w, unsigned int in_h, unsigned int out_w, un
 #endif
 
 	// print result
-	QString in_size = QString("%1x%2").arg(in_w).arg(in_h);
-	QString out_size = QString("%1x%2").arg(out_w).arg(out_h);
-	Logger::LogInfo("[BenchmarkScale] " + Logger::tr("BGRA %1 to BGRA %2  |  SWScale %3 us  |  Fallback %4 us (%5%)  |  SSSE3 %6 us (%7%)")
-					.arg(in_size, 9).arg(out_size, 9)
-					.arg(time_swscale, 6)
-					.arg(time_fallback, 6).arg(100 * time_fallback / time_swscale, 3)
-					.arg(time_ssse3, 6).arg(100 * time_ssse3 / time_fallback, 3));
+	std::string in_size = std::to_string(in_w) + "x" + std::to_string(in_h);
+	std::string out_size = std::to_string(out_w) + "x" + std::to_string(out_h);
+	Log::Info("[BenchmarkScale] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "BGRA %1 to BGRA %2  |  SWScale %3 us  |  Fallback %4 us (%5%)  |  SSSE3 %6 us (%7%)")), {Log::Pad(in_size, 9), Log::Pad(out_size, 9), Log::Pad(time_swscale, 6), Log::Pad(time_fallback, 6), Log::Pad(100 * time_fallback / time_swscale, 3), Log::Pad(time_ssse3, 6), Log::Pad(100 * time_ssse3 / time_fallback, 3)}));
 
 }
 
-void BenchmarkConvert(unsigned int w, unsigned int h, AVPixelFormat in_format, AVPixelFormat out_format, const QString& in_format_name, const QString& out_format_name, NewImageFunc in_image, NewImageFunc out_image, ConvertFunc fallback
+void BenchmarkConvert(unsigned int w, unsigned int h, AVPixelFormat in_format, AVPixelFormat out_format, const std::string& in_format_name, const std::string& out_format_name, NewImageFunc in_image, NewImageFunc out_image, ConvertFunc fallback
 #if SSR_USE_X86_ASM
 , ConvertFunc ssse3
 #endif
@@ -202,7 +198,7 @@ void BenchmarkConvert(unsigned int w, unsigned int h, AVPixelFormat in_format, A
 											   w, h, out_format,
 											   SWS_BILINEAR, NULL, NULL, NULL);
 		if(sws == NULL) {
-			Logger::LogError("[BenchmarkScale] " + Logger::tr("Error: Can't get swscale context!", "Don't translate 'swscale'"));
+			Log::Error("[BenchmarkScale] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get swscale context!"), "Don't translate 'swscale'"));
 			throw LibavException();
 		}
 		sws_setColorspaceDetails(sws,
@@ -239,25 +235,21 @@ void BenchmarkConvert(unsigned int w, unsigned int h, AVPixelFormat in_format, A
 #endif
 
 	// print result
-	QString size = QString("%1x%2").arg(w).arg(h);
-	Logger::LogInfo("[BenchmarkConvert] " + Logger::tr("%1 %2 to %3 %4  |  SWScale %5 us  |  Fallback %6 us (%7%)  |  SSSE3 %8 us (%9%)")
-					.arg(in_format_name).arg(size, 9).arg(out_format_name).arg(size, 9)
-					.arg(time_swscale, 6)
-					.arg(time_fallback, 6).arg(100 * time_fallback / time_swscale, 3)
-					.arg(time_ssse3, 6).arg(100 * time_ssse3 / time_fallback, 3));
+	std::string size = std::to_string(w) + "x" + std::to_string(h);
+	Log::Info("[BenchmarkConvert] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "%1 %2 to %3 %4  |  SWScale %5 us  |  Fallback %6 us (%7%)  |  SSSE3 %8 us (%9%)")), {Log::Str(in_format_name), Log::Pad(size, 9), Log::Str(out_format_name), Log::Pad(size, 9), Log::Pad(time_swscale, 6), Log::Pad(time_fallback, 6), Log::Pad(100 * time_fallback / time_swscale, 3), Log::Pad(time_ssse3, 6), Log::Pad(100 * time_ssse3 / time_fallback, 3)}));
 
 }
 
 void Benchmark() {
 
-	Logger::LogInfo("[Benchmark] " + Logger::tr("Starting scaler benchmark ..."));
+	Log::Info("[Benchmark] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Starting scaler benchmark ...")));
 	BenchmarkScale(1920, 1080, 1920, 1080); // direct copy
 	BenchmarkScale(1280, 720, 1920, 1080); // upscaling
 	BenchmarkScale(1920, 1080, 1280, 720); // downscaling
 	BenchmarkScale(1920, 1080, 960, 540); // pure mipmap
 	BenchmarkScale(1920, 1080, 640, 360); // mipmap + downscaling
 
-	Logger::LogInfo("[Benchmark] " + Logger::tr("Starting converter benchmark ..."));
+	Log::Info("[Benchmark] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Starting converter benchmark ...")));
 #if SSR_USE_X86_ASM
 	BenchmarkConvert(1920, 1080, AV_PIX_FMT_BGRA, AV_PIX_FMT_YUV444P, "BGRA", "YUV444", NewImageBGRA, NewImageYUV444, Convert_BGRA_YUV444_Fallback           , Convert_BGRA_YUV444_SSSE3           );
 	BenchmarkConvert(1920, 1080, AV_PIX_FMT_BGRA, AV_PIX_FMT_YUV422P, "BGRA", "YUV422", NewImageBGRA, NewImageYUV422, Convert_BGRA_YUV422_Fallback           , Convert_BGRA_YUV422_SSSE3           );

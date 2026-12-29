@@ -26,7 +26,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "VideoEncoder.hpp"
 #include "AudioEncoder.hpp"
 #include "SampleCast.hpp"
-#include "SyncDiagram.hpp"
+#include "SyncDiagramView.hpp"
 #include <libavutil/channel_layout.h>
 
 // The amount of filtering applied to audio timestamps to reduce noise. Higher values reduce timestamp noise (and associated drift correction),
@@ -258,12 +258,7 @@ void Synchronizer::Init() {
 
 	// create sync diagram
 	if(CommandLineOptions::GetSyncDiagram()) {
-		m_sync_diagram.reset(new SyncDiagram(4));
-		m_sync_diagram->SetChannelName(0, SyncDiagram::tr("Video in"));
-		m_sync_diagram->SetChannelName(1, SyncDiagram::tr("Audio in"));
-		m_sync_diagram->SetChannelName(2, SyncDiagram::tr("Video out"));
-		m_sync_diagram->SetChannelName(3, SyncDiagram::tr("Audio out"));
-		m_sync_diagram->show();
+		m_sync_diagram = CreateSyncDiagram();
 	}
 
 	// initialize shared data
@@ -336,7 +331,7 @@ void Synchronizer::ReadVideoFrame(const std::shared_ptr<const CapturedVideoFrame
 
 	// add new block to sync diagram
 	if(m_sync_diagram != NULL)
-		m_sync_diagram->AddBlock(0, (double) timestamp * 1.0e-6, (double) timestamp * 1.0e-6 + 1.0 / (double) m_output_format->m_video_frame_rate, QColor(255, 0, 0));
+		m_sync_diagram->AddBlock(0, (double) timestamp * 1.0e-6, (double) timestamp * 1.0e-6 + 1.0 / (double) m_output_format->m_video_frame_rate, 255, 0, 0);
 
 	VideoLock videolock(&m_video_data);
 
@@ -428,7 +423,7 @@ void Synchronizer::ReadAudioSamples(const std::shared_ptr<const CapturedAudioSam
 
 	// add new block to sync diagram
 	if(m_sync_diagram != NULL)
-		m_sync_diagram->AddBlock(1, (double) timestamp * 1.0e-6, (double) timestamp * 1.0e-6 + (double) sample_count / (double) sample_rate, QColor(0, 255, 0));
+		m_sync_diagram->AddBlock(1, (double) timestamp * 1.0e-6, (double) timestamp * 1.0e-6 + (double) sample_count / (double) sample_rate, 0, 255, 0);
 
 	AudioLock audiolock(&m_audio_data);
 
@@ -745,7 +740,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 				// add new block to sync diagram
 				if(m_sync_diagram != NULL) {
 					double t = (double) duplicate_frame->GetFrame()->pts / (double) m_output_format->m_video_frame_rate;
-					m_sync_diagram->AddBlock(2, t, t + 1.0 / (double) m_output_format->m_video_frame_rate, QColor(255, 196, 0));
+					m_sync_diagram->AddBlock(2, t, t + 1.0 / (double) m_output_format->m_video_frame_rate, 255, 196, 0);
 				}
 
 				// send the frame to the encoder
@@ -781,7 +776,7 @@ void Synchronizer::FlushVideoBuffer(Synchronizer::SharedData* lock, int64_t segm
 		// add new block to sync diagram
 		if(m_sync_diagram != NULL) {
 			double t = (double) frame->GetFrame()->pts / (double) m_output_format->m_video_frame_rate;
-			m_sync_diagram->AddBlock(2, t, t + 1.0 / (double) m_output_format->m_video_frame_rate, QColor(255, 0, 0));
+			m_sync_diagram->AddBlock(2, t, t + 1.0 / (double) m_output_format->m_video_frame_rate, 255, 0, 0);
 		}
 
 		// send the frame to the encoder
@@ -831,7 +826,7 @@ void Synchronizer::FlushAudioBuffer(Synchronizer::SharedData* lock, int64_t segm
 		// add new block to sync diagram
 		if(m_sync_diagram != NULL && samples_left > 0) {
 			double t = (double) lock->m_audio_samples / (double) m_output_format->m_audio_sample_rate;
-			m_sync_diagram->AddBlock(3, t, t + (double) samples_left / (double) m_output_format->m_audio_sample_rate, QColor(0, 255, 0));
+			m_sync_diagram->AddBlock(3, t, t + (double) samples_left / (double) m_output_format->m_audio_sample_rate, 0, 255, 0);
 		}
 
 		// send the samples to the encoder
