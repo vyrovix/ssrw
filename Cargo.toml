@@ -12,6 +12,8 @@ default-run = "simplescreenrecorder"
 members = ["ui"]
 
 [dependencies]
+zbus = "5"
+serde = "1"
 # GPUI code. A dependency, so `cargo build` and `cargo run` always include it.
 ssr-ui = { path = "ui" }
 

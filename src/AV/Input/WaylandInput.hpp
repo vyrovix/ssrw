@@ -18,33 +18,12 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Libav.hpp"
 
 #if SSR_USE_WAYLAND
 
 #include "PipeWireInput.hpp"
 
-#include <QDBusConnection>
-#include <QVariantMap>
-
-class WaylandPortalRequestWaiter : public QObject {
-	Q_OBJECT
-
-private:
-	bool m_finished;
-	uint m_response;
-	QVariantMap m_results;
-
-private slots:
-	void OnResponse(uint response, QVariantMap results);
-
-signals:
-	void Completed();
-
-public:
-	WaylandPortalRequestWaiter();
-	bool Wait(const QDBusConnection& bus, const QString& request_path, QVariantMap* results, QString* error);
-};
 
 // Wayland screen capture is negotiated through the desktop's XDG ScreenCast
 // portal. The resulting PipeWire stream is handled by PipeWireInput, so frames
