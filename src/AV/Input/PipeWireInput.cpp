@@ -21,7 +21,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #if SSR_USE_PIPEWIRE
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Synchronizer.hpp"
 #include "VideoEncoder.hpp"
@@ -31,7 +31,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <chrono>
 
-PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigned int height, unsigned int frame_rate) {
+PipeWireInput::PipeWireInput(const std::string& node_id, unsigned int width, unsigned int height, unsigned int frame_rate) {
 
 	m_node_id = node_id;
 	m_width = width;
@@ -51,15 +51,15 @@ PipeWireInput::PipeWireInput(const QString& node_id, unsigned int width, unsigne
 	m_stream = nullptr;
 
 	if(m_width == 0 || m_height == 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is zero!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is zero!")));
 		throw PipeWireException();
 	}
 	if(m_width > SSR_MAX_IMAGE_SIZE || m_height > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Log::Error("[PipeWireInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is too large, the maximum width and height is %1!")), {Log::Str(SSR_MAX_IMAGE_SIZE)}));
 		throw PipeWireException();
 	}
 	if(m_width % 2 != 0 || m_height % 2 != 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is not an even number!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is not an even number!")));
 		throw PipeWireException();
 	}
 
@@ -93,21 +93,21 @@ PipeWireInput::PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t ta
 	m_stream = nullptr;
 
 	if(m_remote_fd < 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Invalid PipeWire remote file descriptor!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Invalid PipeWire remote file descriptor!")));
 		throw PipeWireException();
 	}
 	if(m_width == 0 || m_height == 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is zero!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is zero!")));
 		Free();
 		throw PipeWireException();
 	}
 	if(m_width > SSR_MAX_IMAGE_SIZE || m_height > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Log::Error("[PipeWireInput::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is too large, the maximum width and height is %1!")), {Log::Str(SSR_MAX_IMAGE_SIZE)}));
 		Free();
 		throw PipeWireException();
 	}
 	if(m_width % 2 != 0 || m_height % 2 != 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Width or height is not an even number!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is not an even number!")));
 		Free();
 		throw PipeWireException();
 	}
@@ -130,7 +130,7 @@ PipeWireInput::~PipeWireInput() {
 void PipeWireInput::StopCapture() {
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[PipeWireInput::~PipeWireInput] " + Logger::tr("Stopping input thread ..."));
+		Log::Info("[PipeWireInput::~PipeWireInput] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping input thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -171,7 +171,7 @@ void PipeWireInput::Init() {
 
 	m_loop = pw_main_loop_new(nullptr);
 	if(!m_loop) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to create main loop!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to create main loop!")));
 		throw PipeWireException();
 	}
 
@@ -183,7 +183,7 @@ void PipeWireInput::Init() {
 	if(m_use_remote) {
 		m_context = pw_context_new(pw_main_loop_get_loop(m_loop), nullptr, 0);
 		if(!m_context) {
-			Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to create PipeWire context!"));
+			Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to create PipeWire context!")));
 			throw PipeWireException();
 		}
 
@@ -191,7 +191,7 @@ void PipeWireInput::Init() {
 		m_remote_fd = -1;
 		m_core = pw_context_connect_fd(m_context, remote_fd, nullptr, 0);
 		if(!m_core) {
-			Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to connect to the portal PipeWire remote!"));
+			Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to connect to the portal PipeWire remote!")));
 			throw PipeWireException();
 		}
 
@@ -200,8 +200,8 @@ void PipeWireInput::Init() {
 			PW_KEY_MEDIA_CATEGORY, "Capture",
 			nullptr);
 		if(m_target_serial != 0) {
-			const QByteArray target = QByteArray::number((qulonglong) m_target_serial);
-			pw_properties_set(properties, PW_KEY_TARGET_OBJECT, target.constData());
+			const std::string target = std::to_string((unsigned long long) m_target_serial);
+			pw_properties_set(properties, PW_KEY_TARGET_OBJECT, target.c_str());
 		}
 		m_stream = pw_stream_new(m_core, "SimpleScreenRecorder Wayland", properties);
 		if(m_stream)
@@ -219,7 +219,7 @@ void PipeWireInput::Init() {
 	}
 
 	if(!m_stream) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to create stream!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to create stream!")));
 		throw PipeWireException();
 	}
 
@@ -257,14 +257,14 @@ void PipeWireInput::Init() {
 		SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&temp_framerate, &temp_framerate_min, &temp_framerate_max));
 
 	uint32_t target_id = (m_use_remote && m_target_serial != 0)? PW_ID_ANY :
-						 (m_use_remote? m_target_node_id : pw_properties_parse_int(m_node_id.toUtf8().constData()));
+						 (m_use_remote? m_target_node_id : pw_properties_parse_int(m_node_id.c_str()));
 	int res = pw_stream_connect(m_stream,
 		PW_DIRECTION_INPUT,
 		target_id,
 		(pw_stream_flags) (PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS),
 		params, 1);
 	if(res != 0) {
-		Logger::LogError("[PipeWireInput::Init] " + Logger::tr("Error: Failed to connect stream!"));
+		Log::Error("[PipeWireInput::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to connect stream!")));
 		throw PipeWireException();
 	}
 
@@ -308,7 +308,7 @@ void PipeWireInput::Free() {
 
 void PipeWireInput::InputThread() {
 	try {
-		Logger::LogInfo("[PipeWireInput::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[PipeWireInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		struct pw_loop *loop = pw_main_loop_get_loop(m_loop);
 
@@ -318,7 +318,7 @@ void PipeWireInput::InputThread() {
 		while(!m_should_stop) {
 			int result = pw_loop_iterate(loop, 100);
 			if(result < 0) {
-				Logger::LogError("[PipewireInput::InputThread] " + Logger::tr("Error in main loop: %1").arg(spa_strerror(result)));
+				Log::Error("[PipewireInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error in main loop: %1")), {Log::Str(spa_strerror(result))}));
 				break;
 			} else if(result == 0) {
 				PushVideoPing(hrt_time_micro() - 100000);
@@ -327,14 +327,14 @@ void PipeWireInput::InputThread() {
 
 		pw_loop_leave(loop);
 
-		Logger::LogInfo("[PipeWireInput::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[PipeWireInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[PipeWireInput::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[PipeWireInput::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[PipeWireInput::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[PipeWireInput::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }
 
@@ -344,7 +344,7 @@ void PipeWireInput::OnProcess(void *userdata) {
 	struct spa_buffer *buf;
 
 	if((b = pw_stream_dequeue_buffer(input->m_stream)) == nullptr) {
-		Logger::LogWarning("[PipeWireInput::OnProcess] " + Logger::tr("Warning: Failed to dequeue buffer!"));
+		Log::Warning("[PipeWireInput::OnProcess] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Failed to dequeue buffer!")));
 		return;
 	}
 
@@ -358,7 +358,7 @@ void PipeWireInput::OnProcess(void *userdata) {
 	++input->m_frame_counter;
 
 	if(input->m_pixel_format == AV_PIX_FMT_NONE) {
-		Logger::LogError("[PipeWireInput::OnProcess] " + Logger::tr("Error: Unknown pixel format!"));
+		Log::Error("[PipeWireInput::OnProcess] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Unknown pixel format!")));
 	} else {
 		std::vector<const uint8_t*> image_data(buf->n_datas);
 		std::vector<int> image_stride(buf->n_datas);
@@ -380,22 +380,22 @@ void PipeWireInput::OnParamChange(void *userdata, uint32_t id, const struct spa_
 	struct spa_video_info info;
 
 	if(id != SPA_PARAM_Format || param == nullptr) {
-		// Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Not a format change!"));
+		// Log::Error("[PipeWireInput::OnParamChange] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Not a format change!")));
 		return;
 	}
 
 	if(spa_format_parse(param, &info.media_type, &info.media_subtype) < 0) {
-		Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Failed to parse format!"));
+		Log::Error("[PipeWireInput::OnParamChange] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to parse format!")));
 		return;
 	}
 
 	if(info.media_type != SPA_MEDIA_TYPE_video || info.media_subtype != SPA_MEDIA_SUBTYPE_raw) {
-		Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Invalid media type!"));
+		Log::Error("[PipeWireInput::OnParamChange] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Invalid media type!")));
 		return;
 	}
 
 	if(spa_format_video_raw_parse(param, &info.info.raw) < 0) {
-		Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Failed to parse video format!"));
+		Log::Error("[PipeWireInput::OnParamChange] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to parse video format!")));
 		return;
 	}
 
@@ -412,7 +412,7 @@ void PipeWireInput::OnParamChange(void *userdata, uint32_t id, const struct spa_
 		case SPA_VIDEO_FORMAT_I420: pixel_format = AV_PIX_FMT_YUV420P; break;
 		case SPA_VIDEO_FORMAT_YUY2: pixel_format = AV_PIX_FMT_YUYV422; break;
 		case SPA_VIDEO_FORMAT_NV12: pixel_format = AV_PIX_FMT_NV12; break;
-		default: Logger::LogError("[PipeWireInput::OnParamChange] " + Logger::tr("Error: Unknown pixel format!"));
+		default: Log::Error("[PipeWireInput::OnParamChange] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Unknown pixel format!")));
 	}
 	{
 		std::lock_guard<std::mutex> lock(input->m_format_mutex);
@@ -422,10 +422,7 @@ void PipeWireInput::OnParamChange(void *userdata, uint32_t id, const struct spa_
 	}
 	input->m_format_condition.notify_all();
 
-	Logger::LogInfo("[PipeWireInput::OnParamChange] " + Logger::tr("Video format: %1x%2 %3")
-		.arg(info.info.raw.size.width)
-		.arg(info.info.raw.size.height)
-		.arg(spa_debug_type_find_name(spa_type_video_format, info.info.raw.format)));
+	Log::Info("[PipeWireInput::OnParamChange] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Video format: %1x%2 %3")), {Log::Str(info.info.raw.size.width), Log::Str(info.info.raw.size.height), Log::Str(spa_debug_type_find_name(spa_type_video_format, info.info.raw.format))}));
 
 }
 

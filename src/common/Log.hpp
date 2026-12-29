@@ -23,6 +23,13 @@ std::string Str(const T& value) {
 	return stream.str();
 }
 
+template<typename T>
+std::string Hex(const T& value) {
+	std::ostringstream stream;
+	stream << std::hex << value;
+	return stream.str();
+}
+
 // replaces %1, %2, ... with the arguments
 inline std::string Format(const std::string& text, std::initializer_list<std::string> args) {
 	std::string result;

@@ -31,7 +31,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "X11Input.hpp"
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Synchronizer.hpp"
 #include "VideoEncoder.hpp"
@@ -65,9 +65,9 @@ static AVPixelFormat X11ImageGetPixelFormat(XImage* image) {
 			break;
 		}
 	}
-	Logger::LogError("[X11ImageGetPixelFormat] " + Logger::tr("Error: Unsupported X11 image pixel format!") + "\n"
-					 "    bits_per_pixel = " + QString::number(image->bits_per_pixel) + ", red_mask = 0x" + QString::number(image->red_mask, 16)
-					 + ", green_mask = 0x" + QString::number(image->green_mask, 16) + ", blue_mask = 0x" + QString::number(image->blue_mask, 16));
+	Log::Error("[X11ImageGetPixelFormat] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Unsupported X11 image pixel format!")) + "\n"
+					 "    bits_per_pixel = " + std::to_string(image->bits_per_pixel) + ", red_mask = 0x" + Log::Hex(image->red_mask)
+					 + ", green_mask = 0x" + Log::Hex(image->green_mask) + ", blue_mask = 0x" + Log::Hex(image->blue_mask));
 	throw X11Exception();
 }
 
@@ -190,11 +190,11 @@ X11Input::X11Input(unsigned int x, unsigned int y, unsigned int width, unsigned 
 	}
 
 	if(m_width == 0 || m_height == 0) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Width or height is zero!"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is zero!")));
 		throw X11Exception();
 	}
 	if(m_width > SSR_MAX_IMAGE_SIZE || m_height > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Log::Error("[X11Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is too large, the maximum width and height is %1!")), {Log::Str(SSR_MAX_IMAGE_SIZE)}));
 		throw X11Exception();
 	}
 
@@ -211,7 +211,7 @@ X11Input::~X11Input() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[X11Input::~X11Input] " + Logger::tr("Stopping input thread ..."));
+		Log::Info("[X11Input::~X11Input] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping input thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -254,7 +254,7 @@ void X11Input::Init() {
 	// we need a separate display because the existing one would interfere with what Qt is doing in some cases
 	m_x11_display = XOpenDisplay(NULL); //QX11Info::display();
 	if(m_x11_display == NULL) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Can't open X display!", "Don't translate 'display'"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open X display!"), "Don't translate 'display'"));
 		throw X11Exception();
 	}
 	m_x11_screen = DefaultScreen(m_x11_display); //QX11Info::appScreen();
@@ -263,16 +263,16 @@ void X11Input::Init() {
 	m_x11_depth = DefaultDepth(m_x11_display, m_x11_screen); //QX11Info::appDepth(m_x11_screen);
 	m_x11_use_shm = XShmQueryExtension(m_x11_display);
 	if(m_x11_use_shm) {
-		Logger::LogInfo("[X11Input::Init] " + Logger::tr("Using X11 shared memory."));
+		Log::Info("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using X11 shared memory.")));
 	} else {
-		Logger::LogInfo("[X11Input::Init] " + Logger::tr("Not using X11 shared memory."));
+		Log::Info("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Not using X11 shared memory.")));
 	}
 
 	// showing the cursor requires XFixes (which should be supported on any modern X server, but let's check it anyway)
 	if(m_record_cursor) {
 		int event, error;
 		if(!XFixesQueryExtension(m_x11_display, &event, &error)) {
-			Logger::LogWarning("[X11Input::Init] " + Logger::tr("Warning: XFixes is not supported by X server, the cursor has been hidden.", "Don't translate 'XFixes'"));
+			Log::Warning("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: XFixes is not supported by X server, the cursor has been hidden."), "Don't translate 'XFixes'"));
 			m_record_cursor = false;
 		}
 	}
@@ -310,22 +310,22 @@ void X11Input::AllocateImage(unsigned int width, unsigned int height) {
 	FreeImage();
 	m_x11_image = XShmCreateImage(m_x11_display, m_x11_visual, m_x11_depth, ZPixmap, NULL, &m_x11_shm_info, width, height);
 	if(m_x11_image == NULL) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Can't create shared image!"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't create shared image!")));
 		throw X11Exception();
 	}
 	m_x11_shm_info.shmid = shmget(IPC_PRIVATE, m_x11_image->bytes_per_line * m_x11_image->height, IPC_CREAT | 0700);
 	if(m_x11_shm_info.shmid == -1) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Can't get shared memory!"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get shared memory!")));
 		throw X11Exception();
 	}
 	m_x11_shm_info.shmaddr = (char*) shmat(m_x11_shm_info.shmid, NULL, SHM_RND);
 	if(m_x11_shm_info.shmaddr == (char*) -1) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Can't attach to shared memory!"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't attach to shared memory!")));
 		throw X11Exception();
 	}
 	m_x11_image->data = m_x11_shm_info.shmaddr;
 	if(!XShmAttach(m_x11_display, &m_x11_shm_info)) {
-		Logger::LogError("[X11Input::Init] " + Logger::tr("Error: Can't attach server to shared memory!"));
+		Log::Error("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't attach server to shared memory!")));
 		throw X11Exception();
 	}
 	m_x11_shm_server_attached = true;
@@ -352,7 +352,7 @@ void X11Input::FreeImage() {
 
 void X11Input::UpdateScreenConfiguration() {
 
-	Logger::LogInfo("[X11Input::Init] " + Logger::tr("Detecting screen configuration ..."));
+	Log::Info("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Detecting screen configuration ...")));
 
 	// get screen rectangles
 	m_screen_rects.clear();
@@ -370,22 +370,22 @@ void X11Input::UpdateScreenConfiguration() {
 		}
 		XFree(screens);
 	} else {
-		Logger::LogWarning("[X11Input::Init] " + Logger::tr("Warning: Xinerama is not supported by X server, multi-monitor support may not work properly.", "Don't translate 'Xinerama'"));
+		Log::Warning("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Xinerama is not supported by X server, multi-monitor support may not work properly."), "Don't translate 'Xinerama'"));
 		return;
 	}
 
 	// make sure that we have at least one monitor
 	if(m_screen_rects.size() == 0) {
-		Logger::LogWarning("[X11Input::Init] " + Logger::tr("Warning: No monitors detected, multi-monitor support may not work properly."));
+		Log::Warning("[X11Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: No monitors detected, multi-monitor support may not work properly.")));
 		return;
 	}
 
 	// log the screen rectangles
 	for(size_t i = 0; i < m_screen_rects.size(); ++i) {
 		Rect &rect = m_screen_rects[i];
-		Logger::LogInfo("[X11Input::Init] " + Logger::tr("Screen %1:").arg(i)
-						+ " x1 = " + QString::number(rect.m_x1) + ", y1 = " + QString::number(rect.m_y1)
-						+ ", x2 = " + QString::number(rect.m_x2) + ", y2 = " + QString::number(rect.m_y2));
+		Log::Info("[X11Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Screen %1:")), {Log::Str(i)})
+						+ " x1 = " + std::to_string(rect.m_x1) + ", y1 = " + std::to_string(rect.m_y1)
+						+ ", x2 = " + std::to_string(rect.m_x2) + ", y2 = " + std::to_string(rect.m_y2));
 	}
 
 	// calculate bounding box
@@ -403,9 +403,9 @@ void X11Input::UpdateScreenConfiguration() {
 	}
 	if(m_screen_bbox.m_x1 >= m_screen_bbox.m_x2 || m_screen_bbox.m_y1 >= m_screen_bbox.m_y2 ||
 	   m_screen_bbox.m_x2 - m_screen_bbox.m_x1 > SSR_MAX_IMAGE_SIZE || m_screen_bbox.m_y2 - m_screen_bbox.m_y1 > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[X11Input::UpdateScreenConfiguration] " + Logger::tr("Error: Invalid screen bounding box!") + "\n"
-						 "    x1 = " + QString::number(m_screen_bbox.m_x1) + ", y1 = " + QString::number(m_screen_bbox.m_y1)
-						 + ", x2 = " + QString::number(m_screen_bbox.m_x2) + ", y2 = " + QString::number(m_screen_bbox.m_y2));
+		Log::Error("[X11Input::UpdateScreenConfiguration] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Invalid screen bounding box!")) + "\n"
+						 "    x1 = " + std::to_string(m_screen_bbox.m_x1) + ", y1 = " + std::to_string(m_screen_bbox.m_y1)
+						 + ", x2 = " + std::to_string(m_screen_bbox.m_x2) + ", y2 = " + std::to_string(m_screen_bbox.m_y2));
 		throw X11Exception();
 	}
 
@@ -447,9 +447,9 @@ void X11Input::UpdateScreenConfiguration() {
 	// log the dead space rectangles
 	for(size_t i = 0; i < m_screen_dead_space.size(); ++i) {
 		Rect &rect = m_screen_dead_space[i];
-		Logger::LogInfo("[X11Input::Init] " + Logger::tr("Dead space %1:").arg(i)
-						+ " x1 = " + QString::number(rect.m_x1) + ", y1 = " + QString::number(rect.m_y1)
-						+ ", x2 = " + QString::number(rect.m_x2) + ", y2 = " + QString::number(rect.m_y2));
+		Log::Info("[X11Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Dead space %1:")), {Log::Str(i)})
+						+ " x1 = " + std::to_string(rect.m_x1) + ", y1 = " + std::to_string(rect.m_y1)
+						+ ", x2 = " + std::to_string(rect.m_x2) + ", y2 = " + std::to_string(rect.m_y2));
 	}
 
 	/*qDebug() << "m_screen_dead_space:";
@@ -462,7 +462,7 @@ void X11Input::UpdateScreenConfiguration() {
 void X11Input::InputThread() {
 	try {
 
-		Logger::LogInfo("[X11Input::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[X11Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		unsigned int grab_x = m_x, grab_y = m_y, grab_width = m_width, grab_height = m_height;
 		bool has_initial_cursor = false;
@@ -533,8 +533,8 @@ void X11Input::InputThread() {
 			if(m_x11_use_shm) {
 				AllocateImage(grab_width, grab_height);
 				if(!XShmGetImage(m_x11_display, m_x11_root, m_x11_image, grab_x, grab_y, AllPlanes)) {
-					Logger::LogError("[X11Input::InputThread] " + Logger::tr("Error: Can't get image (using shared memory)!\n"
-									 "    Usually this means the recording area is not completely inside the screen. Or did you change the screen resolution?"));
+					Log::Error("[X11Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get image (using shared memory)!\n"
+									 "    Usually this means the recording area is not completely inside the screen. Or did you change the screen resolution?")));
 					throw X11Exception();
 				}
 			} else {
@@ -544,8 +544,8 @@ void X11Input::InputThread() {
 				}
 				m_x11_image = XGetImage(m_x11_display, m_x11_root, grab_x, grab_y, grab_width, grab_height, AllPlanes, ZPixmap);
 				if(m_x11_image == NULL) {
-					Logger::LogError("[X11Input::InputThread] " + Logger::tr("Error: Can't get image (not using shared memory)!\n"
-									 "    Usually this means the recording area is not completely inside the screen. Or did you change the screen resolution?"));
+					Log::Error("[X11Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't get image (not using shared memory)!\n"
+									 "    Usually this means the recording area is not completely inside the screen. Or did you change the screen resolution?")));
 					throw X11Exception();
 				}
 			}
@@ -582,13 +582,13 @@ void X11Input::InputThread() {
 
 		}
 
-		Logger::LogInfo("[X11Input::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[X11Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[X11Input::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[X11Input::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[X11Input::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[X11Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }

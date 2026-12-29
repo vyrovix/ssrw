@@ -18,29 +18,34 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "NVidia.hpp"
-#include "Global.hpp"
+#include <cstdio>
+#include <string>
+
+// runs a fixed shell command, returns true if it exits successfully
+static bool RunCommand(const char* command, std::string* output) {
+	FILE *pipe = popen(command, "r");
+	if(pipe == NULL)
+		return false;
+	char buffer[256];
+	size_t num;
+	while((num = fread(buffer, 1, sizeof(buffer), pipe)) != 0) {
+		output->append(buffer, num);
+	}
+	return (pclose(pipe) == 0);
+}
 
 bool NVidiaGetFlipping() {
-	QString program = "nvidia-settings";
-	QStringList args;
-	args << "-tq" << "AllowFlipping";
-	QProcess p;
-	p.start(program, args);
-	p.waitForFinished();
-	if(p.exitCode() != 0)
+	std::string result;
+	if(!RunCommand("nvidia-settings -tq AllowFlipping 2>/dev/null", &result))
 		return false;
-	QString result = p.readAll();
-	return (result.trimmed() == "1");
+	size_t begin = result.find_first_not_of(" \t\r\n"), end = result.find_last_not_of(" \t\r\n");
+	return (begin != std::string::npos && result.substr(begin, end - begin + 1) == "1");
 }
 
 bool NVidiaSetFlipping(bool enable) {
-	QString program = "nvidia-settings";
-	QStringList args;
-	args << "-a" << ((enable)? "AllowFlipping=1" : "AllowFlipping=0");
-	QProcess p;
-	p.start(program, args);
-	p.waitForFinished();
-	if(p.exitCode() != 0)
+	std::string result;
+	const char *command = (enable)? "nvidia-settings -a AllowFlipping=1 >/dev/null 2>&1" : "nvidia-settings -a AllowFlipping=0 >/dev/null 2>&1";
+	if(!RunCommand(command, &result))
 		return false;
 	return (NVidiaGetFlipping() == enable);
 }

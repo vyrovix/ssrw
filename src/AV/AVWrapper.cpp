@@ -33,7 +33,7 @@ int lock_manager(void** m, AVLockOp op) {
 #endif
 
 void DeleteFrameDataPointer(void* opaque, uint8_t* data) {
-	Q_UNUSED(data);
+	(void) data;
 	std::shared_ptr<AVFrameData> *ptr = (std::shared_ptr<AVFrameData>*) opaque;
 	delete ptr;
 }

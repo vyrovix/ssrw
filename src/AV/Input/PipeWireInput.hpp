@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Libav.hpp"
 
 #include "SourceSink.hpp"
 #include "MutexDataPair.hpp"
@@ -41,7 +41,7 @@ private:
 	};
 
 private:
-	QString m_node_id;
+	std::string m_node_id;
 	unsigned int m_width, m_height, m_frame_rate;
 	AVPixelFormat m_pixel_format;
 	int m_colorspace;
@@ -74,7 +74,7 @@ private:
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
-	PipeWireInput(const QString& node_id, unsigned int width, unsigned int height, unsigned int frame_rate);
+	PipeWireInput(const std::string& node_id, unsigned int width, unsigned int height, unsigned int frame_rate);
 	PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t target_serial,
 				  unsigned int width, unsigned int height, unsigned int frame_rate);
 	~PipeWireInput();

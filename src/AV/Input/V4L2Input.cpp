@@ -21,12 +21,12 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 
 #if SSR_USE_V4L2
 
-#include "Logger.hpp"
+#include "Log.hpp"
 #include "AVWrapper.hpp"
 #include "Synchronizer.hpp"
 #include "VideoEncoder.hpp"
 
-V4L2Input::V4L2Input(const QString& device, unsigned int width, unsigned int height) {
+V4L2Input::V4L2Input(const std::string& device, unsigned int width, unsigned int height) {
 
 	m_device = device;
 	m_width = width;
@@ -38,15 +38,15 @@ V4L2Input::V4L2Input(const QString& device, unsigned int width, unsigned int hei
 	m_v4l2_buffers.resize(m_buffers, V4L2Buffer{MAP_FAILED, 0});
 
 	if(m_width == 0 || m_height == 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Width or height is zero!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is zero!")));
 		throw V4L2Exception();
 	}
 	if(m_width > SSR_MAX_IMAGE_SIZE || m_height > SSR_MAX_IMAGE_SIZE) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Width or height is too large, the maximum width and height is %1!").arg(SSR_MAX_IMAGE_SIZE));
+		Log::Error("[V4L2Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is too large, the maximum width and height is %1!")), {Log::Str(SSR_MAX_IMAGE_SIZE)}));
 		throw V4L2Exception();
 	}
 	if(m_width % 2 != 0 || m_height % 2 != 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Width or height is not an even number!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Width or height is not an even number!")));
 		throw V4L2Exception();
 	}
 
@@ -63,7 +63,7 @@ V4L2Input::~V4L2Input() {
 
 	// tell the thread to stop
 	if(m_thread.joinable()) {
-		Logger::LogInfo("[V4L2Input::~V4L2Input] " + Logger::tr("Stopping input thread ..."));
+		Log::Info("[V4L2Input::~V4L2Input] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Stopping input thread ...")));
 		m_should_stop = true;
 		m_thread.join();
 	}
@@ -94,9 +94,9 @@ double V4L2Input::GetFPS() {
 void V4L2Input::Init() {
 
 	// open device
-	m_v4l2_device = v4l2_open(QFile::encodeName(m_device).constData(), O_RDWR);
+	m_v4l2_device = v4l2_open(m_device.c_str(), O_RDWR);
 	if(m_v4l2_device == -1) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Can't open V4L2 device!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't open V4L2 device!")));
 		throw V4L2Exception();
 	}
 
@@ -104,19 +104,19 @@ void V4L2Input::Init() {
 	v4l2_capability caps;
 	memset(&caps, 0, sizeof(caps));
 	if(v4l2_ioctl(m_v4l2_device, VIDIOC_QUERYCAP, &caps) < 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Can't read capabilities of V4L2 device!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't read capabilities of V4L2 device!")));
 		throw V4L2Exception();
 	}
 	if((caps.capabilities & V4L2_CAP_VIDEO_CAPTURE) == 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: V4L2 device does not support video capture!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: V4L2 device does not support video capture!")));
 		throw V4L2Exception();
 	}
 	if((caps.capabilities & V4L2_CAP_STREAMING) == 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: V4L2 device does not support streaming io!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: V4L2 device does not support streaming io!")));
 		throw V4L2Exception();
 	}
 	/*if((caps.capabilities & V4L2_CAP_READWRITE) == 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: V4L2 device does not support read io!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: V4L2 device does not support read io!")));
 		throw V4L2Exception();
 	}*/
 
@@ -129,17 +129,16 @@ void V4L2Input::Init() {
 	format.fmt.pix.pixelformat = V4L2_PIX_FMT_YUYV;
 	format.fmt.pix.field = V4L2_FIELD_ANY;
 	if(v4l2_ioctl(m_v4l2_device, VIDIOC_S_FMT, &format) < 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Can't set capture format!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Can't set capture format!")));
 		throw V4L2Exception();
 	}
 	if(format.fmt.pix.pixelformat != V4L2_PIX_FMT_YUYV) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: V4L2 device does not support YUYV pixel format!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: V4L2 device does not support YUYV pixel format!")));
 		throw V4L2Exception();
 	}
 	if(format.fmt.pix.width != m_width || format.fmt.pix.height != m_height) {
-		Logger::LogWarning("[V4L2Input::Init] " + Logger::tr("Warning: Resolution %1x%2 is not supported, using %3x%4 instead. "
-															 "The video will be scaled.")
-						   .arg(m_width).arg(m_height).arg(format.fmt.pix.width).arg(format.fmt.pix.height));
+		Log::Warning("[V4L2Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Warning: Resolution %1x%2 is not supported, using %3x%4 instead. "
+															 "The video will be scaled.")), {Log::Str(m_width), Log::Str(m_height), Log::Str(format.fmt.pix.width), Log::Str(format.fmt.pix.height)}));
 		m_width = format.fmt.pix.width;
 		m_height = format.fmt.pix.height;
 	}
@@ -180,7 +179,7 @@ void V4L2Input::Init() {
 			break;
 		}
 	}
-	Logger::LogInfo("[V4L2Input::Init] " + Logger::tr("Using color space %1.").arg(colorspace_str));
+	Log::Info("[V4L2Input::Init] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Using color space %1.")), {Log::Str(colorspace_str)}));
 	m_v4l2_bytes_per_line = (format.fmt.pix.bytesperline == 0)? 2 * format.fmt.pix.width : format.fmt.pix.bytesperline;
 
 	// request buffers
@@ -190,7 +189,7 @@ void V4L2Input::Init() {
 	reqbufs.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 	reqbufs.memory = V4L2_MEMORY_MMAP;
 	if(v4l2_ioctl(m_v4l2_device, VIDIOC_REQBUFS, &reqbufs) < 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer request failed!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer request failed!")));
 		throw V4L2Exception();
 	}
 	for(unsigned int i = 0; i < m_buffers; ++i) {
@@ -200,13 +199,13 @@ void V4L2Input::Init() {
 		buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 		buf.memory = V4L2_MEMORY_MMAP;
 		if(v4l2_ioctl(m_v4l2_device, VIDIOC_QUERYBUF, &buf) < 0) {
-			Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer query failed!"));
+			Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer query failed!")));
 			throw V4L2Exception();
 		}
 		m_v4l2_buffers[i].m_size = buf.length;
 		m_v4l2_buffers[i].m_data = mmap(0, buf.length, PROT_READ, MAP_SHARED, m_v4l2_device, buf.m.offset);
 		if(m_v4l2_buffers[i].m_data == MAP_FAILED) {
-			Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer mmap failed!"));
+			Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer mmap failed!")));
 			throw V4L2Exception();
 		}
 	}
@@ -219,7 +218,7 @@ void V4L2Input::Init() {
 		buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 		buf.memory = V4L2_MEMORY_MMAP;
 		if(v4l2_ioctl(m_v4l2_device, VIDIOC_QBUF, &buf) < 0) {
-			Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer queue failed!"));
+			Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer queue failed!")));
 			throw V4L2Exception();
 		}
 	}
@@ -227,7 +226,7 @@ void V4L2Input::Init() {
 	// start stream
 	int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 	if(v4l2_ioctl(m_v4l2_device, VIDIOC_STREAMON, &type) < 0) {
-		Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Failed to start stream!"));
+		Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Failed to start stream!")));
 		throw V4L2Exception();
 	}
 
@@ -260,7 +259,7 @@ void V4L2Input::Free() {
 void V4L2Input::InputThread() {
 	try {
 
-		Logger::LogInfo("[V4L2Input::InputThread] " + Logger::tr("Input thread started."));
+		Log::Info("[V4L2Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread started.")));
 
 		while(!m_should_stop) {
 
@@ -270,7 +269,7 @@ void V4L2Input::InputThread() {
 			buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 			buf.memory = V4L2_MEMORY_MMAP;
 			if(ioctl(m_v4l2_device, VIDIOC_DQBUF, &buf) < 0) {
-				Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer dequeue failed!"));
+				Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer dequeue failed!")));
 				throw V4L2Exception();
 			}
 
@@ -287,20 +286,20 @@ void V4L2Input::InputThread() {
 
 			// requeue the buffer
 			if(v4l2_ioctl(m_v4l2_device, VIDIOC_QBUF, &buf) < 0) {
-				Logger::LogError("[V4L2Input::Init] " + Logger::tr("Error: Buffer requeue failed!"));
+				Log::Error("[V4L2Input::Init] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Buffer requeue failed!")));
 				throw V4L2Exception();
 			}
 
 		}
 
-		Logger::LogInfo("[V4L2Input::InputThread] " + Logger::tr("Input thread stopped."));
+		Log::Info("[V4L2Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Input thread stopped.")));
 
 	} catch(const std::exception& e) {
 		m_error_occurred = true;
-		Logger::LogError("[V4L2Input::InputThread] " + Logger::tr("Exception '%1' in input thread.").arg(e.what()));
+		Log::Error("[V4L2Input::InputThread] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Exception '%1' in input thread.")), {Log::Str(e.what())}));
 	} catch(...) {
 		m_error_occurred = true;
-		Logger::LogError("[V4L2Input::InputThread] " + Logger::tr("Unknown exception in input thread."));
+		Log::Error("[V4L2Input::InputThread] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Unknown exception in input thread.")));
 	}
 }
 

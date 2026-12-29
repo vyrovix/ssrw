@@ -1003,13 +1003,13 @@ void PageRecord::StartInput() {
 #endif
 #if SSR_USE_V4L2
 		if(m_video_backend == PageInput::VIDEO_BACKEND_V4L2) {
-			m_v4l2_input.reset(new V4L2Input(m_v4l2_device, m_video_in_width, m_video_in_height));
+			m_v4l2_input.reset(new V4L2Input(QFile::encodeName(m_v4l2_device).toStdString(), m_video_in_width, m_video_in_height));
 			m_v4l2_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 		}
 #endif
 #if SSR_USE_PIPEWIRE
 		if(m_video_backend == PageInput::VIDEO_BACKEND_PIPEWIRE) {
-			m_pipewire_input.reset(new PipeWireInput(m_pipewire_source, m_video_in_width, m_video_in_height, m_video_frame_rate));
+			m_pipewire_input.reset(new PipeWireInput(m_pipewire_source.toStdString(), m_video_in_width, m_video_in_height, m_video_frame_rate));
 			m_pipewire_input->GetCurrentSize(&m_video_in_width, &m_video_in_height);
 		}
 #endif

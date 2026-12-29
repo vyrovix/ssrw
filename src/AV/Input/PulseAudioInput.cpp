@@ -221,7 +221,7 @@ PulseAudioInput::~PulseAudioInput() {
 }
 
 static void SourceNamesCallback(pa_context* context, const pa_source_info* info, int eol, void* userdata) {
-	Q_UNUSED(context);
+	(void) context;
 	if(!eol) {
 		Log::Info("[SourceNamesCallback] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Found source: [%1] %2")), {Log::Str(info->name), Log::Str(info->description)}));
 		std::vector<PulseAudioInput::Source> &list = *((std::vector<PulseAudioInput::Source>*) userdata);
@@ -308,7 +308,7 @@ void PulseAudioInput::DetectMonitor() {
 }
 
 void PulseAudioInput::SourceInfoCallback(pa_context* context, const pa_source_info* info, int eol, void* userdata) {
-	Q_UNUSED(context);
+	(void) context;
 	if(!eol) {
 		PulseAudioInput *input = (PulseAudioInput*) userdata;
 		input->m_stream_is_monitor = (info->monitor_of_sink != PA_INVALID_INDEX);
@@ -322,7 +322,7 @@ void PulseAudioInput::SuspendedCallback(pa_stream* stream, void* userdata) {
 }
 
 void PulseAudioInput::MovedCallback(pa_stream* stream, void* userdata) {
-	Q_UNUSED(stream);
+	(void) stream;
 	PulseAudioInput *input = (PulseAudioInput*) userdata;
 	input->m_stream_moved = true;
 }

@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Libav.hpp"
 
 #if !SSR_USE_AV_CODEC_ID
 #define AV_CODEC_ID_NONE CODEC_ID_NONE

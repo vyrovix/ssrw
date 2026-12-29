@@ -18,7 +18,7 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #pragma once
-#include "Global.hpp"
+#include "Libav.hpp"
 
 #include "SourceSink.hpp"
 #include "MutexDataPair.hpp"
@@ -37,7 +37,7 @@ private:
 	};
 
 private:
-	QString m_device;
+	std::string m_device;
 	unsigned int m_width, m_height;
 	int m_colorspace;
 	unsigned int m_buffers;
@@ -55,7 +55,7 @@ private:
 	std::atomic<bool> m_should_stop, m_error_occurred;
 
 public:
-	V4L2Input(const QString& device, unsigned int width, unsigned int height);
+	V4L2Input(const std::string& device, unsigned int width, unsigned int height);
 	~V4L2Input();
 
 	// Reads the current size of the stream.
