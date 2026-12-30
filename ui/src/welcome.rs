@@ -4,15 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, io};
 
-use gpui::{
-    App, ClickEvent, Context, Image, ImageFormat, SharedString, Window, div, img, prelude::*, px,
-    relative, rgb, size,
-};
+use gpui::{App, ClickEvent, Context, Image, ImageFormat, Window, div, img, prelude::*, px, size};
 use gpui_platform::application;
 
 use crate::about::open_about;
 use crate::common::{
-    REPOSITORY_URL, TOOLTIP_SIZE, WINDOW_PADDING_X, button, content, frame, link, window_options,
+    REPOSITORY_URL, WINDOW_PADDING_X, body, button, checkbox, link, page, tooltip, window_options,
 };
 
 struct Welcome {
@@ -20,26 +17,6 @@ struct Welcome {
     skip: bool,
     settings: PathBuf,
     version: &'static str,
-}
-
-struct Tooltip(SharedString);
-
-impl Render for Tooltip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The transparent padding keeps the text clear of the mouse pointer.
-        let text_box = div()
-            .px_1()
-            .py(px(2.))
-            .text_size(px(TOOLTIP_SIZE))
-            .line_height(relative(1.25))
-            .rounded(px(3.))
-            .border_1()
-            .border_color(rgb(0x77767b))
-            .bg(rgb(0xffffdc))
-            .text_color(rgb(0x000000))
-            .child(self.0.clone());
-        div().pt(px(22.)).pl(px(14.)).child(text_box)
-    }
 }
 
 /// Reads `welcome/skip_page` from the Qt settings file.
@@ -130,14 +107,9 @@ impl Render for Welcome {
                     .h(px(290. * scale)),
             );
 
-        let contents = div()
-            .id("contents")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
+        let contents = body()
+            // Keeps what does not fit from being drawn over the footer.
+            .overflow_hidden()
             .child(picture)
             .child("Welcome to SimpleScreenRecorder!")
             .child("Despite the name, this program actually has a lot of options. Don't worry though, there are really just two things that you need to know. One, the default settings are usually fine. If you don't know what something does, just use the default. Two, almost all settings have tooltips. Just hover the mouse over something to find out what it does.")
@@ -148,28 +120,10 @@ impl Render for Welcome {
                 )),
             ))
             .child(
-                div()
-                    .id("skip")
-                    .flex()
-                    .gap_2()
-                    .cursor_pointer()
-                    .items_center()
-                    .child(
-                        div()
-                            .size(px(14.))
-                            .flex()
-                            .justify_center()
-                            .items_center()
-                            .border_1()
-                            .border_color(rgb(0xb8b6b3))
-                            .bg(rgb(0xfefefd))
-                            .child(if self.skip { "✓" } else { "" }),
-                    )
-                    .child("Skip this page next time")
-                    .tooltip(|_, cx| {
-                        cx.new(|_| Tooltip("Go directly to the input page when the program is started.".into()))
-                            .into()
-                    })
+                checkbox("skip", "Skip this page next time", self.skip)
+                    .tooltip(tooltip(
+                        "Go directly to the input page when the program is started.",
+                    ))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         match save_skip(&this.settings, !this.skip) {
                             Ok(()) => this.skip = !this.skip,
@@ -179,20 +133,12 @@ impl Render for Welcome {
                     })),
             );
 
-        let (root, edges) = frame(window, "SimpleScreenRecorder".into());
+        let proceed = button("continue", "→ Continue").on_click(|_, window, _| {
+            eprintln!("The input page has not been ported to GPUI yet.");
+            window.remove_window();
+        });
 
-        root.child(
-            content().child(contents).child(
-                button("continue", "→ Continue")
-                    .flex_shrink_0()
-                    .on_click(|_, window, _| {
-                        eprintln!("The input page has not been ported to GPUI yet.");
-                        window.remove_window();
-                    }),
-            ),
-        )
-        // Last, so that the edges lie above the contents.
-        .children(edges)
+        page(window, "SimpleScreenRecorder".into(), contents, proceed)
     }
 }
 
@@ -201,7 +147,11 @@ impl Render for Welcome {
 pub fn run_welcome(settings: PathBuf, version: &'static str) {
     application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
-            if !cx.windows().iter().any(|w| w.downcast::<Welcome>().is_some()) {
+            if !cx
+                .windows()
+                .iter()
+                .any(|w| w.downcast::<Welcome>().is_some())
+            {
                 cx.quit();
             }
         })

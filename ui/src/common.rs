@@ -1,9 +1,10 @@
 //! Constants and widgets shared by the windows.
 
 use gpui::{
-    App, Bounds, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels, ResizeEdge,
-    SharedString, Size, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative, rgb,
+    AnyView, App, Bounds, Context, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels,
+    ResizeEdge, SharedString, Size, Stateful, TitlebarOptions, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative,
+    rgb,
 };
 
 // Replace PROJECT_URL with SSRWs website if it ever gets one besides its GitHub.
@@ -12,8 +13,8 @@ pub(crate) const REPOSITORY_URL: &str = "https://github.com/vyrovix/ssrw";
 //pub(crate) const UPSTREAM_SOURCE_URL: &str = "https://github.com/MaartenBaert/ssr";
 pub(crate) const CORNER_RADIUS: f32 = 5.;
 // Every font size in the interface. Line heights follow them.
-pub(crate) const TOOLTIP_SIZE: f32 = 14.;
-pub(crate) const TEXT_SIZE: f32 = 15.;
+const TOOLTIP_SIZE: f32 = 15.;
+const TEXT_SIZE: f32 = 15.;
 pub(crate) const TITLE_SIZE: f32 = 24.;
 /// Left and right of both the title bar and the contents.
 pub(crate) const WINDOW_PADDING_X: f32 = 12.;
@@ -23,13 +24,26 @@ const TITLE_PADDING_TOP: f32 = 12.;
 const BETWEEN_TITLE_AND_CONTENT: f32 = 12.;
 /// Below the contents.
 const CONTENT_PADDING_BOTTOM: f32 = 12.;
+/// Between the items in a page's body.
+const BODY_GAP: f32 = 12.;
+
+// Every color in the interface.
 const BACKGROUND: u32 = 0xf9f8f6;
+const TEXT_COLOR: u32 = 0x000000;
 const TITLE_TEXT: u32 = 0x77767b;
+const LINK_TEXT: u32 = 0x0000ee;
+const BORDER: u32 = 0xb8b6b3;
+const CONTROL_BACKGROUND: u32 = 0xfefefd;
+const BUTTON_HOVER: u32 = 0xf0efed;
+const TITLE_BUTTON_HOVER: u32 = 0xe6e5e3;
+const TITLE_BUTTON_SYMBOL: u32 = 0x5e5c64;
+const TOOLTIP_BACKGROUND: u32 = 0xffffdc;
+const TOOLTIP_BORDER: u32 = 0x77767b;
 
 pub(crate) fn link(url: &'static str) -> impl IntoElement {
     div()
         .id(url)
-        .text_color(rgb(0x0000ee))
+        .text_color(rgb(LINK_TEXT))
         .underline()
         .cursor_pointer()
         .child(url)
@@ -57,10 +71,24 @@ pub(crate) fn window_options(
     }
 }
 
+/// A whole window: the title bar, the body and the footer below it.
+pub(crate) fn page(
+    window: &Window,
+    title: SharedString,
+    body: impl IntoElement,
+    footer: impl IntoElement,
+) -> Div {
+    let (root, edges) = frame(window, title);
+    let footer = div().flex().flex_col().flex_shrink_0().child(footer);
+    root.child(content().child(body).child(footer))
+        // Last, so that the edges lie above the contents.
+        .children(edges)
+}
+
 /// The background of a window and, where the compositor leaves decorations to
 /// us, its title bar. The second value holds the resize edges, which must be
 /// added after the contents so that they lie above them.
-pub(crate) fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
+fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
     let (own_frame, radius) = match window.window_decorations() {
         Decorations::Client { tiling } => {
             (true, if tiling.is_tiled() { 0. } else { CORNER_RADIUS })
@@ -74,7 +102,7 @@ pub(crate) fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
         .flex()
         .flex_col()
         .bg(rgb(BACKGROUND))
-        .text_color(rgb(0x000000))
+        .text_color(rgb(TEXT_COLOR))
         .text_size(px(TEXT_SIZE))
         .line_height(relative(1.2));
     if !own_frame {
@@ -115,7 +143,7 @@ pub(crate) fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
 }
 
 /// The container for everything in a window below the title bar.
-pub(crate) fn content() -> Div {
+fn content() -> Div {
     div()
         .flex_1()
         .min_h_0()
@@ -125,6 +153,16 @@ pub(crate) fn content() -> Div {
         .px(px(WINDOW_PADDING_X))
         .pt(px(BETWEEN_TITLE_AND_CONTENT))
         .pb(px(CONTENT_PADDING_BOTTOM))
+}
+
+/// The part of a page that takes up the space above the footer.
+pub(crate) fn body() -> Div {
+    div().flex_1().min_h_0().flex().flex_col().gap(px(BODY_GAP))
+}
+
+/// A body that scrolls when its items do not fit.
+pub(crate) fn scroll_body(id: &'static str) -> Stateful<Div> {
+    body().id(id).overflow_y_scroll()
 }
 
 #[derive(Clone, Copy)]
@@ -152,7 +190,7 @@ fn control(kind: Control) -> gpui::Stateful<gpui::Div> {
                     path.line_to(at(x, y));
                 }
                 if let Ok(path) = path.build() {
-                    window.paint_path(path, rgb(0x5e5c64));
+                    window.paint_path(path, rgb(TITLE_BUTTON_SYMBOL));
                 }
             }
         },
@@ -171,7 +209,7 @@ fn control(kind: Control) -> gpui::Stateful<gpui::Div> {
         .justify_center()
         .items_center()
         .rounded(px(3.))
-        .hover(|style| style.bg(rgb(0xe6e5e3)))
+        .hover(|style| style.bg(rgb(TITLE_BUTTON_HOVER)))
         .cursor_pointer()
         .child(symbol)
         .on_click(move |_, window, _| match kind {
@@ -219,10 +257,56 @@ pub(crate) fn button(id: &'static str, label: &'static str) -> gpui::Stateful<gp
         .h(px(27.))
         .px_2()
         .border_1()
-        .border_color(rgb(0xb8b6b3))
+        .border_color(rgb(BORDER))
         .rounded(px(3.))
-        .bg(rgb(0xfefefd))
-        .hover(|style| style.bg(rgb(0xf0efed)))
+        .bg(rgb(CONTROL_BACKGROUND))
+        .hover(|style| style.bg(rgb(BUTTON_HOVER)))
         .cursor_pointer()
         .child(label)
+}
+
+/// A box that can be ticked, followed by its label. The caller keeps the state.
+pub(crate) fn checkbox(id: &'static str, label: &'static str, checked: bool) -> Stateful<Div> {
+    let tick_box = div()
+        .size(px(14.))
+        .flex()
+        .justify_center()
+        .items_center()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .bg(rgb(CONTROL_BACKGROUND))
+        .child(if checked { "✓" } else { "" });
+    div()
+        .id(id)
+        .flex()
+        .gap_2()
+        .cursor_pointer()
+        .items_center()
+        .child(tick_box)
+        .child(label)
+}
+
+struct Tooltip(SharedString);
+
+impl Render for Tooltip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The transparent padding keeps the text clear of the mouse pointer.
+        let text_box = div()
+            .px_1()
+            .py(px(2.))
+            .text_size(px(TOOLTIP_SIZE))
+            .line_height(relative(1.25))
+            .rounded(px(3.))
+            .border_1()
+            .border_color(rgb(TOOLTIP_BORDER))
+            .bg(rgb(TOOLTIP_BACKGROUND))
+            .text_color(rgb(TEXT_COLOR))
+            .child(self.0.clone());
+        div().pt(px(22.)).pl(px(14.)).child(text_box)
+    }
+}
+
+/// For an element's `.tooltip(...)`.
+pub(crate) fn tooltip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    move |_, cx| cx.new(|_| Tooltip(text.into())).into()
 }

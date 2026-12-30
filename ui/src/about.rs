@@ -6,15 +6,7 @@ use gpui::{App, Context, FontWeight, SharedString, Window, div, prelude::*, px, 
 use gpui_platform::application;
 
 use crate::common::{
-    //PROJECT_URL, UPSTREAM_SOURCE_URL, button, frame, link, window_options,
-    PROJECT_URL,
-    REPOSITORY_URL,
-    TITLE_SIZE,
-    button,
-    content,
-    frame,
-    link,
-    window_options,
+    PROJECT_URL, REPOSITORY_URL, TITLE_SIZE, button, link, page, scroll_body, window_options,
 };
 
 const NOTICE: &str = "SimpleScreenRecorder is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.";
@@ -27,14 +19,7 @@ struct About {
 impl Render for About {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let text = |i: usize| self.text.get(i).cloned().unwrap_or_default();
-        let body = div()
-            .id("body")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
+        let contents = scroll_body("body")
             .child(
                 div()
                     .text_size(px(TITLE_SIZE))
@@ -60,16 +45,9 @@ impl Render for About {
                 ),
             );
 
-        let (root, edges) = frame(window, text(8));
+        let close = button("close", "Close").on_click(|_, window, _| window.remove_window());
 
-        root.child(
-            content().child(body).child(
-                button("close", "Close")
-                    .flex_shrink_0()
-                    .on_click(|_, window, _| window.remove_window()),
-            ),
-        )
-        .children(edges)
+        page(window, text(8), contents, close)
     }
 }
 
