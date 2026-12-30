@@ -28,6 +28,10 @@ fn user_dir(subdir: &[u8]) -> Option<PathBuf> {
     Some(dir)
 }
 
+pub fn settings_path() -> Option<PathBuf> {
+    user_dir(b"").map(|dir| dir.join("settings.conf"))
+}
+
 /// Null means that the directory could not be created.
 fn to_c(path: Option<PathBuf>) -> *mut c_char {
     path.and_then(|p| CString::new(p.into_os_string().into_vec()).ok())

@@ -8,6 +8,9 @@ use gpui::{
 };
 use gpui_platform::application;
 
+mod welcome;
+pub use welcome::run_welcome;
+
 const HOME: &str = "https://www.maartenbaert.be/simplescreenrecorder/";
 const SOURCE: &str = "https://github.com/MaartenBaert/ssr";
 const NOTICE: &str = "SimpleScreenRecorder is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.";
@@ -20,7 +23,7 @@ struct About {
 fn link(url: &'static str) -> impl IntoElement {
     div()
         .id(url)
-        .text_color(rgb(0x1a5fb4))
+        .text_color(rgb(0x0000ee))
         .underline()
         .cursor_pointer()
         .child(url)
@@ -83,6 +86,7 @@ impl Render for About {
                     .px_6()
                     .py_1()
                     .border_1()
+                    .border_color(rgb(0xb8b6b3))
                     .rounded_md()
                     .cursor_pointer()
                     .child("Close")
@@ -93,8 +97,6 @@ impl Render for About {
 
 /// Shows the About window and returns once it is closed.
 pub fn run_about(args: Vec<String>) {
-    let text: Vec<SharedString> = args.into_iter().map(Into::into).collect();
-    let title = text.get(8).cloned().unwrap_or_default();
     application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -102,20 +104,27 @@ pub fn run_about(args: Vec<String>) {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(700.), px(560.)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(title),
-                ..Default::default()
-            }),
-            window_decorations: Some(WindowDecorations::Server),
-            ..Default::default()
-        };
-        cx.open_window(options, |_, cx| {
-            cx.activate(true);
-            cx.new(|_| About { text })
-        })
-        .detach_and_log_err(cx);
+        open_about(args, cx);
     });
+}
+
+/// Opens the About window inside a running GPUI application.
+pub(crate) fn open_about(args: Vec<String>, cx: &mut App) {
+    let text: Vec<SharedString> = args.into_iter().map(Into::into).collect();
+    let title = text.get(8).cloned().unwrap_or_default();
+    let bounds = Bounds::centered(None, size(px(700.), px(560.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title),
+            ..Default::default()
+        }),
+        window_decorations: Some(WindowDecorations::Server),
+        ..Default::default()
+    };
+    cx.open_window(options, |_, cx| {
+        cx.activate(true);
+        cx.new(|_| About { text })
+    })
+    .detach_and_log_err(cx);
 }

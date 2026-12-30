@@ -23,6 +23,15 @@ fn main() {
         return;
     }
 
+    // Preview of the GPUI interface; the Qt interface is still the default.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--gpui") {
+        match app_paths::settings_path() {
+            Some(settings) => ssr_ui::run_welcome(settings, env!("CARGO_PKG_VERSION")),
+            None => eprintln!("Can't create the configuration directory."),
+        }
+        return;
+    }
+
     let args: Vec<CString> = std::env::args_os()
         .map(|arg| {
             use std::os::unix::ffi::OsStrExt;
