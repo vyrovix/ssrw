@@ -42,7 +42,8 @@ private:
 
 private:
 	std::string m_node_id;
-	unsigned int m_width, m_height, m_frame_rate;
+	unsigned int m_width, m_height, m_frame_rate; // size of the PipeWire buffers
+	unsigned int m_frame_width, m_frame_height; // size of the captured region, zero until the first frame
 	AVPixelFormat m_pixel_format;
 	int m_colorspace;
 	unsigned int m_buffers;
@@ -79,12 +80,13 @@ public:
 				  unsigned int width, unsigned int height, unsigned int frame_rate);
 	~PipeWireInput();
 
-	// Reads the current size of the stream.
+	// Reads the current size of the captured region (the stream size until the first frame arrives).
 	// This function is thread-safe.
 	void GetCurrentSize(unsigned int* width, unsigned int* height);
 
-	// Waits until PipeWire has selected a concrete video format. This is used
-	// by the portal backend so recording never starts with placeholder dimensions.
+	// Waits until PipeWire has selected a concrete video format, then briefly for
+	// the first frame, which carries the crop region. This is used by the portal
+	// backend so recording never starts with placeholder or uncropped dimensions.
 	bool WaitForFormat(unsigned int timeout_ms);
 
 	// Stops the stream and releases PipeWire resources. Safe to call more than once.

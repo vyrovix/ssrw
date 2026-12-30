@@ -26,16 +26,26 @@ along with SimpleScreenRecorder.  If not, see <http://www.gnu.org/licenses/>.
 #include "Synchronizer.hpp"
 #include "VideoEncoder.hpp"
 
+#include <spa/buffer/meta.h>
+#include <spa/param/buffers.h>
 #include <spa/pod/builder.h>
 #include <spa/utils/result.h>
 
+#include <algorithm>
 #include <chrono>
+
+extern "C" {
+#include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
+}
 
 PipeWireInput::PipeWireInput(const std::string& node_id, unsigned int width, unsigned int height, unsigned int frame_rate) {
 
 	m_node_id = node_id;
 	m_width = width;
 	m_height = height;
+	m_frame_width = 0;
+	m_frame_height = 0;
 	m_frame_rate = frame_rate;
 	m_pixel_format = AV_PIX_FMT_NONE;
 	m_colorspace = SWS_CS_DEFAULT;
@@ -78,6 +88,8 @@ PipeWireInput::PipeWireInput(int remote_fd, uint32_t target_node_id, uint64_t ta
 	m_node_id.clear();
 	m_width = width;
 	m_height = height;
+	m_frame_width = 0;
+	m_frame_height = 0;
 	m_frame_rate = frame_rate;
 	m_pixel_format = AV_PIX_FMT_NONE;
 	m_colorspace = SWS_CS_DEFAULT;
@@ -141,15 +153,21 @@ void PipeWireInput::StopCapture() {
 
 void PipeWireInput::GetCurrentSize(unsigned int *width, unsigned int *height) {
 	std::lock_guard<std::mutex> lock(m_format_mutex);
-	*width = m_width;
-	*height = m_height;
+	*width = (m_frame_width != 0)? m_frame_width : m_width;
+	*height = (m_frame_height != 0)? m_frame_height : m_height;
 }
 
 bool PipeWireInput::WaitForFormat(unsigned int timeout_ms) {
 	std::unique_lock<std::mutex> lock(m_format_mutex);
-	return m_format_condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [this]() {
+	if(!m_format_condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [this]() {
 		return m_pixel_format != AV_PIX_FMT_NONE;
+	}))
+		return false;
+	// If no frame shows up in time, fall back to the stream size.
+	m_format_condition.wait_for(lock, std::chrono::milliseconds(2000), [this]() {
+		return m_frame_width != 0;
 	});
+	return true;
 }
 
 double PipeWireInput::GetFPS() {
@@ -349,7 +367,7 @@ void PipeWireInput::OnProcess(void *userdata) {
 	}
 
 	buf = b->buffer;
-	if(buf->n_datas == 0 || buf->datas[0].data == nullptr) {
+	if(buf->n_datas == 0 || buf->datas[0].data == nullptr || (buf->datas[0].chunk->flags & SPA_CHUNK_FLAG_CORRUPTED)) {
 		pw_stream_queue_buffer(input->m_stream, b);
 		return;
 	}
@@ -360,14 +378,39 @@ void PipeWireInput::OnProcess(void *userdata) {
 	if(input->m_pixel_format == AV_PIX_FMT_NONE) {
 		Log::Error("[PipeWireInput::OnProcess] " + Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Error: Unknown pixel format!")));
 	} else {
+		// Window capture can deliver a buffer that is larger than the window. The
+		// VideoCrop metadata says which part of the buffer holds the actual content.
+		unsigned int x = 0, y = 0, width = input->m_width, height = input->m_height;
+		const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(input->m_pixel_format);
+		spa_meta_region *crop = static_cast<spa_meta_region*>(spa_buffer_find_meta_data(buf, SPA_META_VideoCrop, sizeof(spa_meta_region)));
+		if(crop != nullptr && spa_meta_region_is_valid(crop) && crop->region.position.x >= 0 && crop->region.position.y >= 0
+				&& (unsigned int) crop->region.position.x < width && (unsigned int) crop->region.position.y < height) {
+			// keep the origin aligned to the chroma subsampling grid
+			x = (unsigned int) crop->region.position.x >> desc->log2_chroma_w << desc->log2_chroma_w;
+			y = (unsigned int) crop->region.position.y >> desc->log2_chroma_h << desc->log2_chroma_h;
+			// the encoders need even dimensions
+			width = std::max(std::min<unsigned int>(crop->region.size.width, width - x) / 2 * 2, 2u);
+			height = std::max(std::min<unsigned int>(crop->region.size.height, height - y) / 2 * 2, 2u);
+		}
+		{
+			std::lock_guard<std::mutex> lock(input->m_format_mutex);
+			input->m_frame_width = width;
+			input->m_frame_height = height;
+		}
+		input->m_format_condition.notify_all();
+
 		std::vector<const uint8_t*> image_data(buf->n_datas);
 		std::vector<int> image_stride(buf->n_datas);
 		for(size_t i = 0; i < buf->n_datas; ++i) {
 			image_data[i] = (uint8_t*) buf->datas[i].data + buf->datas[i].chunk->offset % buf->datas[i].maxsize;
 			image_stride[i] = buf->datas[i].chunk->stride;
+			// move to the top-left corner of the cropped region
+			const unsigned int plane_y = (i == 1 || i == 2)? y >> desc->log2_chroma_h : y;
+			const int x_bytes = (x == 0)? 0 : av_image_get_linesize(input->m_pixel_format, x, i);
+			image_data[i] += (ptrdiff_t) plane_y * image_stride[i] + x_bytes;
 		}
 		input->PushVideoFrame(
-			input->m_width, input->m_height,
+			width, height,
 			image_data.data(), image_stride.data(),
 			input->m_pixel_format, input->m_colorspace, timestamp);
 	}
@@ -419,7 +462,20 @@ void PipeWireInput::OnParamChange(void *userdata, uint32_t id, const struct spa_
 		input->m_width = info.info.raw.size.width;
 		input->m_height = info.info.raw.size.height;
 		input->m_pixel_format = pixel_format;
+		input->m_frame_width = 0;
+		input->m_frame_height = 0;
 	}
+
+	// ask the producer to attach the crop region to each buffer
+	uint8_t buffer[256];
+	spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+	const struct spa_pod *params[1];
+	params[0] = (const struct spa_pod*) spa_pod_builder_add_object(&b,
+		SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
+		SPA_PARAM_META_type, SPA_POD_Id(SPA_META_VideoCrop),
+		SPA_PARAM_META_size, SPA_POD_Int(sizeof(struct spa_meta_region)));
+	pw_stream_update_params(input->m_stream, params, 1);
+
 	input->m_format_condition.notify_all();
 
 	Log::Info("[PipeWireInput::OnParamChange] " + Log::Format(Log::Translate("Logger", QT_TRANSLATE_NOOP("Logger", "Video format: %1x%2 %3")), {Log::Str(info.info.raw.size.width), Log::Str(info.info.raw.size.height), Log::Str(spa_debug_type_find_name(spa_type_video_format, info.info.raw.format))}));
