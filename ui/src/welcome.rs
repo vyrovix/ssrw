@@ -43,14 +43,14 @@ impl Render for Tooltip {
 }
 
 #[derive(Clone, Copy)]
-enum Control {
+pub(crate) enum Control {
     Minimize,
     Maximize,
     Close,
 }
 
 /// A title bar button whose symbol is drawn, so that all three match.
-fn control(id: &'static str, kind: Control) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn control(id: &'static str, kind: Control) -> gpui::Stateful<gpui::Div> {
     let symbol = canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -87,7 +87,7 @@ fn control(id: &'static str, kind: Control) -> gpui::Stateful<gpui::Div> {
 }
 
 /// An invisible strip along an edge or corner that resizes the window.
-fn resize_handle(edge: ResizeEdge) -> gpui::Div {
+pub(crate) fn resize_handle(edge: ResizeEdge) -> gpui::Div {
     let side = px(5.);
     let corner = px(10.);
     let zero = px(0.);
@@ -115,7 +115,7 @@ fn resize_handle(edge: ResizeEdge) -> gpui::Div {
         })
 }
 
-fn button(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn button(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex()

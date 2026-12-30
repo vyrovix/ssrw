@@ -3,13 +3,14 @@
 //! Qt line, FFmpeg line, PLTHook line, window title.
 
 use gpui::{
-    App, Bounds, Context, Decorations, FontWeight, MouseButton, SharedString, TitlebarOptions,
-    Window, WindowBounds, WindowDecorations, WindowOptions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, Decorations, FontWeight, MouseButton, ResizeEdge, SharedString, TitlebarOptions,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use gpui_platform::application;
 
 mod welcome;
 pub use welcome::run_welcome;
+use welcome::{Control, button, control, resize_handle};
 
 const HOME: &str = "https://www.maartenbaert.be/simplescreenrecorder/";
 const SOURCE: &str = "https://github.com/MaartenBaert/ssr";
@@ -40,7 +41,8 @@ impl Render for About {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(px(12.))
+            .px_3()
             .child(
                 div()
                     .text_2xl()
@@ -56,42 +58,66 @@ impl Render for About {
             .child(text(1))
             .children(LICENSE.split("\n\n").map(|p| div().child(p)));
 
-        // Some compositors (GNOME on Wayland, for one) draw no title bar for us,
-        // which would leave nothing to drag the window by.
-        let title_bar =
-            matches!(window.window_decorations(), Decorations::Client { .. }).then(|| {
-                div()
-                    .w_full()
-                    .flex()
-                    .justify_center()
-                    .font_weight(FontWeight::BOLD)
-                    .child(text(8))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-            });
+        // Where the window draws its own frame: title bar, resize edges and
+        // rounded corners, as on the Welcome page.
+        let (own_frame, radius) = match window.window_decorations() {
+            Decorations::Client { tiling } => {
+                (true, if tiling.is_tiled() { px(0.) } else { px(10.) })
+            }
+            _ => (false, px(0.)),
+        };
+        let title_bar = own_frame.then(|| {
+            div()
+                .flex()
+                .items_center()
+                .mx_3()
+                .child(div().w(px(22.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .justify_center()
+                        .text_color(rgb(0x77767b))
+                        .child(text(8))
+                        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
+                )
+                .child(
+                    control("close-window", Control::Close)
+                        .on_click(|_, window, _| window.remove_window()),
+                )
+        });
+        let edges = [
+            ResizeEdge::Top,
+            ResizeEdge::Bottom,
+            ResizeEdge::Left,
+            ResizeEdge::Right,
+            ResizeEdge::TopLeft,
+            ResizeEdge::TopRight,
+            ResizeEdge::BottomLeft,
+            ResizeEdge::BottomRight,
+        ];
 
         div()
+            .relative()
             .size_full()
+            .rounded(radius)
             .flex()
             .flex_col()
-            .items_center()
             .gap_2()
-            .p_3()
-            .bg(rgb(0xffffff))
+            .py_3()
+            .bg(rgb(0xf9f8f6))
             .text_color(rgb(0x000000))
+            .text_size(px(15.))
+            .line_height(px(18.))
             .children(title_bar)
             .child(body)
             .child(
-                div()
-                    .id("close")
-                    .px_6()
-                    .py_1()
-                    .border_1()
-                    .border_color(rgb(0xb8b6b3))
-                    .rounded_md()
-                    .cursor_pointer()
-                    .child("Close")
+                button("close", "Close")
+                    .mx_3()
+                    .flex_shrink_0()
                     .on_click(|_, window, _| window.remove_window()),
             )
+            .children(edges.into_iter().filter(|_| own_frame).map(resize_handle))
     }
 }
 
@@ -120,6 +146,8 @@ pub(crate) fn open_about(args: Vec<String>, cx: &mut App) {
             ..Default::default()
         }),
         window_decorations: Some(WindowDecorations::Server),
+        window_min_size: Some(size(px(480.), px(400.))),
+        window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     cx.open_window(options, |_, cx| {
