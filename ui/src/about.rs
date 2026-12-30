@@ -6,11 +6,12 @@ use gpui::{App, Context, FontWeight, SharedString, Window, div, prelude::*, px, 
 use gpui_platform::application;
 
 use crate::common::{
-    //Control, PROJECT_URL, UPSTREAM_SOURCE_URL, button, frame, link, window_options,
-    Control,
+    //PROJECT_URL, UPSTREAM_SOURCE_URL, button, frame, link, window_options,
     PROJECT_URL,
     REPOSITORY_URL,
+    TITLE_SIZE,
     button,
+    content,
     frame,
     link,
     window_options,
@@ -34,10 +35,9 @@ impl Render for About {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .px_3()
             .child(
                 div()
-                    .text_2xl()
+                    .text_size(px(TITLE_SIZE))
                     .font_weight(FontWeight::BOLD)
                     .child(format!("SimpleScreenRecorder {}", text(0))),
             )
@@ -48,22 +48,28 @@ impl Render for About {
             .child(text(4))
             .children((5..8).map(|i| div().child(format!("• {}", text(i)))))
             .child(text(1))
-            // The file has fixed line breaks; rejoin them so that the
-            // paragraphs follow the width of the window.
-            .children(LICENSE.split("\n\n").map(|paragraph| {
-                div().child(paragraph.split_whitespace().collect::<Vec<_>>().join(" "))
-            }));
-
-        let (root, edges) = frame(window, text(8), &[Control::Close]);
-
-        root.child(body)
+            // Trim each line to remove leading/trailing whitespace (indentation),
+            // then rejoin the lines with newlines to preserve the original formatting.
             .child(
+                div().w_full().text_center().child(
+                    LICENSE
+                        .lines()
+                        .map(str::trim)
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+            );
+
+        let (root, edges) = frame(window, text(8));
+
+        root.child(
+            content().child(body).child(
                 button("close", "Close")
-                    .mx_3()
                     .flex_shrink_0()
                     .on_click(|_, window, _| window.remove_window()),
-            )
-            .children(edges)
+            ),
+        )
+        .children(edges)
     }
 }
 

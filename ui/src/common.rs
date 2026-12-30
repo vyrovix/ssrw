@@ -3,7 +3,7 @@
 use gpui::{
     App, Bounds, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels, ResizeEdge,
     SharedString, Size, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, rgb,
+    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative, rgb,
 };
 
 // Replace PROJECT_URL with SSRWs website if it ever gets one besides its GitHub.
@@ -11,6 +11,18 @@ pub(crate) const PROJECT_URL: &str = "https://github.com/vyrovix/ssrw";
 pub(crate) const REPOSITORY_URL: &str = "https://github.com/vyrovix/ssrw";
 //pub(crate) const UPSTREAM_SOURCE_URL: &str = "https://github.com/MaartenBaert/ssr";
 pub(crate) const CORNER_RADIUS: f32 = 5.;
+// Every font size in the interface. Line heights follow them.
+pub(crate) const TOOLTIP_SIZE: f32 = 14.;
+pub(crate) const TEXT_SIZE: f32 = 15.;
+pub(crate) const TITLE_SIZE: f32 = 24.;
+/// Left and right of both the title bar and the contents.
+pub(crate) const WINDOW_PADDING_X: f32 = 12.;
+/// Above the title bar.
+const TITLE_PADDING_TOP: f32 = 12.;
+/// Between the title bar, ours or the system's, and the contents.
+const BETWEEN_TITLE_AND_CONTENT: f32 = 12.;
+/// Below the contents.
+const CONTENT_PADDING_BOTTOM: f32 = 12.;
 const BACKGROUND: u32 = 0xf9f8f6;
 const TITLE_TEXT: u32 = 0x77767b;
 
@@ -48,7 +60,7 @@ pub(crate) fn window_options(
 /// The background of a window and, where the compositor leaves decorations to
 /// us, its title bar. The second value holds the resize edges, which must be
 /// added after the contents so that they lie above them.
-pub(crate) fn frame(window: &Window, title: SharedString, controls: &[Control]) -> (Div, Vec<Div>) {
+pub(crate) fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
     let (own_frame, radius) = match window.window_decorations() {
         Decorations::Client { tiling } => {
             (true, if tiling.is_tiled() { 0. } else { CORNER_RADIUS })
@@ -61,19 +73,19 @@ pub(crate) fn frame(window: &Window, title: SharedString, controls: &[Control]) 
         .rounded(px(radius))
         .flex()
         .flex_col()
-        .gap_2()
-        .py_3()
         .bg(rgb(BACKGROUND))
         .text_color(rgb(0x000000))
-        .text_size(px(15.))
-        .line_height(px(18.));
+        .text_size(px(TEXT_SIZE))
+        .line_height(relative(1.2));
     if !own_frame {
         return (root, Vec::new());
     }
+    let controls = [Control::Minimize, Control::Maximize, Control::Close];
     let title_bar = div()
         .flex()
         .items_center()
-        .mx_3()
+        .px(px(WINDOW_PADDING_X))
+        .pt(px(TITLE_PADDING_TOP))
         // As wide as the buttons, so that the title is centred in the window.
         .child(div().w(px(22. * controls.len() as f32)))
         .child(
@@ -85,7 +97,7 @@ pub(crate) fn frame(window: &Window, title: SharedString, controls: &[Control]) 
                 .child(title)
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
         )
-        .children(controls.iter().map(|&kind| control(kind)));
+        .children(controls.map(control));
     let edges = [
         ResizeEdge::Top,
         ResizeEdge::Bottom,
@@ -102,8 +114,21 @@ pub(crate) fn frame(window: &Window, title: SharedString, controls: &[Control]) 
     )
 }
 
+/// The container for everything in a window below the title bar.
+pub(crate) fn content() -> Div {
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .px(px(WINDOW_PADDING_X))
+        .pt(px(BETWEEN_TITLE_AND_CONTENT))
+        .pb(px(CONTENT_PADDING_BOTTOM))
+}
+
 #[derive(Clone, Copy)]
-pub(crate) enum Control {
+enum Control {
     Minimize,
     Maximize,
     Close,

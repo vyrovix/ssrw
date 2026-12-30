@@ -6,12 +6,14 @@ use std::{fs, io};
 
 use gpui::{
     App, ClickEvent, Context, Image, ImageFormat, SharedString, Window, div, img, prelude::*, px,
-    rgb, size,
+    relative, rgb, size,
 };
 use gpui_platform::application;
 
 use crate::about::open_about;
-use crate::common::{Control, REPOSITORY_URL, button, frame, link, window_options};
+use crate::common::{
+    REPOSITORY_URL, TOOLTIP_SIZE, WINDOW_PADDING_X, button, content, frame, link, window_options,
+};
 
 struct Welcome {
     logo: Arc<Image>,
@@ -28,8 +30,8 @@ impl Render for Tooltip {
         let text_box = div()
             .px_1()
             .py(px(2.))
-            .text_size(px(12.))
-            .line_height(px(15.))
+            .text_size(px(TOOLTIP_SIZE))
+            .line_height(relative(1.25))
             .rounded(px(3.))
             .border_1()
             .border_color(rgb(0x77767b))
@@ -109,8 +111,8 @@ impl Render for Welcome {
         // The file is 440x290: a 400x250 picture inside 20 px of soft shadow,
         // which is clipped away.
         let viewport = window.viewport_size();
-        let width_limit = (f32::from(viewport.width) - 24.) / 400.;
-        let height_limit = (f32::from(viewport.height) - 354.) / 250.;
+        let width_limit = (f32::from(viewport.width) - 2. * WINDOW_PADDING_X) / 400.;
+        let height_limit = (f32::from(viewport.height) - 350.) / 250.;
         let scale = width_limit.min(height_limit).max(0.);
         let picture = div()
             .relative()
@@ -136,8 +138,6 @@ impl Render for Welcome {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .px_3()
-            .pt_2()
             .child(picture)
             .child("Welcome to SimpleScreenRecorder!")
             .child("Despite the name, this program actually has a lot of options. Don't worry though, there are really just two things that you need to know. One, the default settings are usually fine. If you don't know what something does, just use the default. Two, almost all settings have tooltips. Just hover the mouse over something to find out what it does.")
@@ -163,7 +163,6 @@ impl Render for Welcome {
                             .border_1()
                             .border_color(rgb(0xb8b6b3))
                             .bg(rgb(0xfefefd))
-                            .text_size(px(12.))
                             .child(if self.skip { "✓" } else { "" }),
                     )
                     .child("Skip this page next time")
@@ -180,32 +179,29 @@ impl Render for Welcome {
                     })),
             );
 
-        let (root, edges) = frame(
-            window,
-            "SimpleScreenRecorder".into(),
-            &[Control::Minimize, Control::Maximize, Control::Close],
-        );
+        let (root, edges) = frame(window, "SimpleScreenRecorder".into());
 
-        root.child(contents)
-            .child(
+        root.child(
+            content().child(contents).child(
                 button("continue", "→ Continue")
-                    .mx_3()
                     .flex_shrink_0()
                     .on_click(|_, window, _| {
                         eprintln!("The input page has not been ported to GPUI yet.");
                         window.remove_window();
                     }),
-            )
-            // Last, so that the edges lie above the contents.
-            .children(edges)
+            ),
+        )
+        // Last, so that the edges lie above the contents.
+        .children(edges)
     }
 }
 
-/// Shows the Welcome page and returns once all windows are closed.
+/// Shows the Welcome page and returns once it is closed, which also closes any
+/// other window, such as About.
 pub fn run_welcome(settings: PathBuf, version: &'static str) {
     application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
+            if !cx.windows().iter().any(|w| w.downcast::<Welcome>().is_some()) {
                 cx.quit();
             }
         })
@@ -215,12 +211,9 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
             ImageFormat::Png,
             include_bytes!("../../data/resources/header.png").to_vec(),
         ));
-        let options = window_options(
-            "SimpleScreenRecorder".into(),
-            size(px(480.), px(694.)),
-            size(px(480.), px(670.)),
-            cx,
-        );
+        // The window opens at its minimum size.
+        let minimum = size(px(480.), px(670.));
+        let options = window_options("SimpleScreenRecorder".into(), minimum, minimum, cx);
         cx.open_window(options, move |_, cx| {
             cx.activate(true);
             cx.new(|_| Welcome {
