@@ -4,6 +4,7 @@ mod about;
 mod common;
 mod input;
 mod output;
+mod record;
 mod system;
 mod welcome;
 mod wizard;

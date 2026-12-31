@@ -509,7 +509,32 @@ impl Tip for Stateful<Div> {
     }
 }
 
-/// The Back and Continue buttons at the bottom of a page.
+/// A checkbox that runs `change` when clicked, unless it is disabled.
+pub(crate) fn toggle<V: 'static>(
+    id: &'static str,
+    label: &'static str,
+    checked: bool,
+    enabled: bool,
+    change: impl Fn(&mut V, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) -> Stateful<Div> {
+    checkbox(id, label, checked)
+        .when(!enabled, |el| el.opacity(0.5).cursor_default())
+        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+            if enabled {
+                change(view, cx);
+                cx.notify();
+            }
+        }))
+}
+
+/// A message that only has to be acknowledged.
+pub(crate) fn alert(level: PromptLevel, message: &str, window: &mut Window, cx: &mut App) {
+    // The only answer is OK, so there is nothing to wait for.
+    drop(window.prompt(level, message, None, &["OK"], cx));
+}
+
+/// The two buttons at the bottom of a page, such as Back and Continue.
 pub(crate) fn navigation(back: Stateful<Div>, forward: Stateful<Div>) -> Div {
     div()
         .flex()

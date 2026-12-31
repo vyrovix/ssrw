@@ -10,6 +10,7 @@ use gpui_platform::application;
 use crate::common::{Settings, hide_tooltip, window_options};
 use crate::input::{InputEvent, InputPage};
 use crate::output::{OutputEvent, OutputPage};
+use crate::record::{RecordEvent, RecordPage, Recording};
 use crate::welcome::{Continue, Welcome};
 
 #[derive(Clone, Copy)]
@@ -17,6 +18,7 @@ enum Page {
     Welcome,
     Input,
     Output,
+    Record,
 }
 
 struct Wizard {
@@ -25,6 +27,7 @@ struct Wizard {
     welcome: Entity<Welcome>,
     input: Entity<InputPage>,
     output: Entity<OutputPage>,
+    record: Entity<RecordPage>,
 }
 
 impl Wizard {
@@ -34,6 +37,7 @@ impl Wizard {
         let welcome = cx.new(|_| Welcome::new(settings.clone(), version, skip));
         let input = cx.new(|cx| InputPage::new(&settings, &saved, cx));
         let output = cx.new(|cx| OutputPage::new(&settings, &saved, cx));
+        let record = cx.new(|cx| RecordPage::new(&saved, cx));
         cx.subscribe(&welcome, |this, _, _: &Continue, cx| {
             this.show(Page::Input, cx)
         })
@@ -45,6 +49,11 @@ impl Wizard {
         .detach();
         cx.subscribe(&output, |this, _, event: &OutputEvent, cx| match event {
             OutputEvent::Back => this.show(Page::Input, cx),
+            OutputEvent::Continue => this.show(Page::Record, cx),
+        })
+        .detach();
+        cx.subscribe(&record, |this, _, event: &RecordEvent, cx| match event {
+            RecordEvent::Cancel => this.show(Page::Output, cx),
         })
         .detach();
         Wizard {
@@ -53,6 +62,7 @@ impl Wizard {
             welcome,
             input,
             output,
+            record,
         }
     }
 
@@ -67,17 +77,28 @@ impl Wizard {
                 self.output
                     .update(cx, |output, cx| output.set_audio(audio, cx));
             }
+            Page::Record => {
+                let input = self.input.read(cx);
+                let recording = Recording {
+                    size: input.video_size(cx),
+                    fixed_area: input.records_fixed_area(cx),
+                    file: self.output.read(cx).file(cx),
+                };
+                self.record
+                    .update(cx, |record, cx| record.start(recording, cx));
+            }
             Page::Welcome => {}
         }
         self.page = page;
         cx.notify();
     }
 
-    /// Saves the input and output pages. The Welcome page saves itself.
+    /// Saves the input, output and recording pages. The Welcome page saves itself.
     fn save(&self, cx: &App) {
         let result = Settings::load(&self.settings).and_then(|mut settings| {
             self.input.read(cx).save(&mut settings, cx);
             self.output.read(cx).save(&mut settings, cx);
+            self.record.read(cx).save(&mut settings, cx);
             settings.save(&self.settings)
         });
         if let Err(error) = result {
@@ -93,6 +114,7 @@ impl Render for Wizard {
             Page::Welcome => page.child(self.welcome.clone()),
             Page::Input => page.child(self.input.clone()),
             Page::Output => page.child(self.output.clone()),
+            Page::Record => page.child(self.record.clone()),
         }
     }
 }

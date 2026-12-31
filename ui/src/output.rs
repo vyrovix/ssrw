@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::common::{
     Dropdown, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
-    labelled, navigation, page, row, scroll_body, Tip,
+    alert, labelled, navigation, page, row, scroll_body, Tip,
 };
 use crate::system;
 
@@ -50,6 +50,7 @@ const MAX_CRF: u32 = 51;
 
 pub(crate) enum OutputEvent {
     Back,
+    Continue,
 }
 
 impl EventEmitter<OutputEvent> for OutputPage {}
@@ -351,6 +352,11 @@ impl OutputPage {
         cx.notify();
     }
 
+    /// Where the recording will be saved.
+    pub(crate) fn file(&self, cx: &App) -> String {
+        self.file.read(cx).text().to_string()
+    }
+
     /// Saves the page and the name of the chosen profile.
     pub(crate) fn save(&self, settings: &mut Settings, cx: &App) {
         settings.set("output/profile", self.profiles.read(cx).selected_name(cx));
@@ -549,17 +555,15 @@ impl OutputPage {
 
     fn proceed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.file.read(cx).text().is_empty() {
-            let _ = window.prompt(
+            alert(
                 PromptLevel::Critical,
                 "You did not select an output file!",
-                None,
-                &["OK"],
+                window,
                 cx,
             );
             return;
         }
-        eprintln!("The record page has not been ported to GPUI yet.");
-        window.remove_window();
+        cx.emit(OutputEvent::Continue);
     }
 }
 

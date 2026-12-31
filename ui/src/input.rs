@@ -387,6 +387,22 @@ impl InputPage {
         self.audio
     }
 
+    /// The size of the video source, or zero if it is not known in advance.
+    pub(crate) fn video_size(&self, cx: &gpui::App) -> [u32; 2] {
+        let [width, height] = match self.video_backend.read(cx).selected() {
+            X11 => [&self.rectangle[2], &self.rectangle[3]],
+            V4L2 => [&self.v4l2_size[0], &self.v4l2_size[1]],
+            PIPEWIRE => [&self.pipewire_size[0], &self.pipewire_size[1]],
+            _ => return [0, 0],
+        };
+        [width.read(cx).number(), height.read(cx).number()]
+    }
+
+    /// Whether a fixed rectangle of the screen is recorded.
+    pub(crate) fn records_fixed_area(&self, cx: &gpui::App) -> bool {
+        self.video_backend.read(cx).selected() == X11 && self.area == FIXED
+    }
+
     /// Enables the fields that apply, and fills in the recorded rectangle.
     fn sync(&mut self, cx: &mut Context<Self>) {
         let area = self.area;
