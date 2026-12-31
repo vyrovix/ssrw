@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::common::{
-    Dropdown, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
+    Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
     alert, labelled, navigation, page, row, scroll_body, Tip,
 };
 use crate::system;
@@ -187,6 +187,9 @@ impl OutputPage {
         let audio_codec = list("audio-codec", Vec::new(), "The codec that will be used to compress the audio stream. You shouldn't worry too much about\nthis, because the size of the audio data is usually negligible compared to the size of the video data.\nAnd if you're only recording your own voice (i.e. no music), the quality won't matter that much anyway.\n- Vorbis (libvorbis) is great, this is the recommended codec.\n- MP3 (libmp3lame) is reasonably good.\n- AAC is a good codec, but the implementations used here (libvo_aacenc or the experimental ffmpeg aac encoder)\n   are pretty bad. Only use it if you have no other choice.\n- Uncompressed will simply store the sound data without compressing it. The file will be quite large, but it's very fast.", cx);
         let audio_codec_av = list("audio-codec-av", audio_codecs_av.clone(), "For advanced users. You can use any libav/ffmpeg audio codec, but many of them are not useful or may not work.", cx);
         let audio_kbit_rate = field("audio-rate", Some((0, 999_999)), "The audio bit rate (in kilobit per second). A higher value means a higher quality. The typical value is 128.", cx);
+        for field in [&video_kbit_rate, &audio_kbit_rate] {
+            field.update(cx, |field, _| field.hide_arrows());
+        }
         let audio_options = field("audio-options", None, "Custom codec options separated by commas (e.g. option1=value1,option2=value2,option3=value3)", cx);
 
         cx.subscribe(&profiles, |this, profiles, event: &ProfileEvent, cx| match event {
@@ -567,6 +570,40 @@ impl OutputPage {
     }
 }
 
+impl OutputPage {
+    /// A list, with the list of other names beside it when "Other..." is chosen.
+    fn with_other(&self, list: &Entity<Dropdown>, names: &Entity<Dropdown>, other: bool) -> Div {
+        row()
+            .child(div().flex_1().min_w_0().child(list.clone()))
+            .when(other, |el| {
+                el.child(div().flex_1().min_w_0().child(names.clone()))
+            })
+    }
+}
+
+impl Heights for OutputPage {
+    fn options(&self) -> Vec<usize> {
+        // Each with one more for "Other...".
+        vec![
+            CONTAINERS.len() + 1,
+            VIDEO_CODECS.len() + 1,
+            AUDIO_CODECS.len() + 1,
+        ]
+    }
+
+    fn choose(&mut self, option: usize, choice: usize, cx: &mut Context<Self>) {
+        // The audio group is only shown when audio is recorded.
+        self.audio = true;
+        // MP4 as the other container, which adds a warning below it.
+        if let Some(mp4) = self.containers_av.iter().position(|name| name == "mp4") {
+            self.container_av
+                .update(cx, |list, cx| list.select(mp4, cx));
+        }
+        let list = [&self.container, &self.video_codec, &self.audio_codec][option];
+        list.update(cx, |list, cx| list.select(choice, cx));
+    }
+}
+
 impl Render for OutputPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let container = self.container.read(cx).selected();
@@ -611,19 +648,13 @@ impl Render for OutputPage {
                             })),
                     ),
             )
-            .child(labelled("Container:", self.container.clone()))
-            .when(container == CONTAINER_OTHER, |el| {
-                el.child(labelled("Container name:", self.container_av.clone()))
-            })
+            .child(labelled("Container:", self.with_other(&self.container, &self.container_av, container == CONTAINER_OTHER)))
             .when(mp4, |el| {
                 el.child("Warning: This format will produce unreadable files if the recording is interrupted! Consider using MKV instead.")
             });
 
         let video_group = group("Video")
-            .child(labelled("Codec:", self.video_codec.clone()))
-            .when(video == VIDEO_OTHER, |el| {
-                el.child(labelled("Codec name:", self.video_codec_av.clone()))
-            })
+            .child(labelled("Codec:", self.with_other(&self.video_codec, &self.video_codec_av, video == VIDEO_OTHER)))
             .when(video != H264, |el| {
                 el.child(labelled("Bit rate (in kbit/s):", self.video_kbit_rate.clone()))
             })
@@ -648,10 +679,7 @@ impl Render for OutputPage {
 
         let audio_group = self.audio.then(|| {
             group("Audio")
-                .child(labelled("Codec:", self.audio_codec.clone()))
-                .when(audio == AUDIO_OTHER, |el| {
-                    el.child(labelled("Codec name:", self.audio_codec_av.clone()))
-                })
+                .child(labelled("Codec:", self.with_other(&self.audio_codec, &self.audio_codec_av, audio == AUDIO_OTHER)))
                 .when(audio != UNCOMPRESSED, |el| {
                     el.child(labelled("Bit rate (in kbit/s):", self.audio_kbit_rate.clone()))
                 })

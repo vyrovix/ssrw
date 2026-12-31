@@ -1,17 +1,33 @@
 //! The main window, which shows one page at a time.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{App, Context, Entity, Window, div, prelude::*, px, size};
+use gpui::{App, Context, Entity, Pixels, Size, Window, canvas, div, prelude::*, px, size};
 use gpui_platform::application;
 
-use crate::common::{Settings, hide_tooltip, window_options};
+use crate::common::{Settings, hide_tooltip, tallest, window_options};
 use crate::input::{InputEvent, InputPage};
 use crate::output::{OutputEvent, OutputPage};
 use crate::record::{RecordEvent, RecordPage, Recording};
 use crate::welcome::{Continue, Welcome};
+
+const TITLE: &str = "SimpleScreenRecorder";
+const WINDOW_WIDTH: f32 = 480.;
+/// Only for when neither the pages nor the screen could be measured.
+const FALLBACK_HEIGHT: f32 = 720.;
+
+/// The minimum size of the window, which is the same for every page so that it
+/// does not change size between them. A screen that is too short for the pages
+/// gets a window as tall as the screen, and the pages scroll.
+fn minimum_size(pages: Pixels, screen_height: Option<Pixels>) -> Size<Pixels> {
+    let height = pages.ceil();
+    size(
+        px(WINDOW_WIDTH),
+        screen_height.map_or(height, |screen| height.min(screen)),
+    )
+}
 
 #[derive(Clone, Copy)]
 enum Page {
@@ -107,6 +123,42 @@ impl Wizard {
     }
 }
 
+/// The height of the window that fits the tallest page. It changes what is
+/// chosen on the pages, so they must not be ones that are shown or saved.
+fn tallest_page(pages: &Entity<Wizard>, window: &mut Window, cx: &mut App) -> Pixels {
+    let width = px(WINDOW_WIDTH);
+    let pages = pages.read(cx);
+    let welcome = pages.welcome.clone();
+    let input = pages.input.clone();
+    let output = pages.output.clone();
+    let record = pages.record.clone();
+    input.update(cx, |input, cx| input.refresh(cx));
+    tallest(&welcome, width, window, cx)
+        .max(tallest(&input, width, window, cx))
+        .max(tallest(&output, width, window, cx))
+        .max(tallest(&record, width, window, cx))
+}
+
+/// The content of a window that is never shown. The minimum size of a window
+/// can only be set when it opens, and text can only be measured in a window, so
+/// this one lays out every page first.
+struct Measure {
+    /// A separate copy of the pages, as measuring changes what is chosen.
+    pages: Entity<Wizard>,
+    height: Rc<Cell<Option<Pixels>>>,
+}
+
+impl Render for Measure {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let pages = self.pages.clone();
+        let height = self.height.clone();
+        canvas(
+            move |_, window, cx| height.set(Some(tallest_page(&pages, window, cx))),
+            |_, _, _, _| (),
+        )
+    }
+}
+
 impl Render for Wizard {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let page = div().size_full();
@@ -139,15 +191,65 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
             }
         })
         .detach();
-        // The window opens at its minimum size.
-        let minimum = size(px(480.), px(670.));
-        let options = window_options("SimpleScreenRecorder".into(), minimum, minimum, cx);
-        cx.open_window(options, move |_, cx| {
-            cx.activate(true);
-            let view = cx.new(|cx| Wizard::new(settings, version, cx));
-            *wizard.borrow_mut() = Some(view.clone());
-            view
+        cx.spawn(async move |cx| {
+            let measured: Rc<Cell<Option<Pixels>>> = Rc::default();
+            let height = measured.clone();
+            let saved = settings.clone();
+            // Asks for the same decorations as the real window, so that our
+            // title bar is measured where we have to draw one.
+            let mut options = cx.update(|cx| {
+                window_options(TITLE.into(), size(px(1.), px(1.)), size(px(1.), px(1.)), cx)
+            });
+            options.show = false;
+            options.focus = false;
+            let measuring = cx
+                .open_window(options, move |_, cx| {
+                    let pages = cx.new(|cx| Wizard::new(saved, version, cx));
+                    cx.new(|_| Measure { pages, height })
+                })
+                .await
+                .map_err(|error| eprintln!("Could not open the window: {error}"))
+                .ok();
+
+            let options = cx.update(|cx| {
+                let screen = cx
+                    .primary_display()
+                    .or_else(|| cx.displays().into_iter().next())
+                    .map(|screen| screen.visible_bounds().size.height);
+                // Without a measurement, the screen is the only height known.
+                let pages = measured.get().or(screen).unwrap_or(px(FALLBACK_HEIGHT));
+                let minimum = minimum_size(pages, screen);
+                window_options(TITLE.into(), minimum, minimum, cx)
+            });
+            cx.open_window(options, move |_, cx| {
+                cx.activate(true);
+                let view = cx.new(|cx| Wizard::new(settings, version, cx));
+                *wizard.borrow_mut() = Some(view.clone());
+                view
+            })
+            .await
+            .map_err(|error| eprintln!("Could not open the window: {error}"))
+            .ok();
+            // Only now, as closing the last window would quit.
+            if let Some(measuring) = measuring {
+                measuring
+                    .update(cx, |_, window, _| window.remove_window())
+                    .map_err(|error| eprintln!("Could not open the window: {error}"))
+                    .ok();
+            }
         })
-        .detach_and_log_err(cx);
+        .detach();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_is_no_taller_than_the_screen() {
+        assert_eq!(minimum_size(px(700.5), None).height, px(701.));
+        assert_eq!(minimum_size(px(700.), Some(px(1080.))).height, px(700.));
+        assert_eq!(minimum_size(px(900.), Some(px(720.))).height, px(720.));
+    }
 }

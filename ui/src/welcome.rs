@@ -8,7 +8,7 @@ use gpui::{ClickEvent, Context, EventEmitter, Image, ImageFormat, Window, div, i
 
 use crate::about::open_about;
 use crate::common::{
-    REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
+    Heights, REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
 };
 
 pub(crate) struct Welcome {
@@ -60,6 +60,14 @@ fn about_text(version: &str) -> Vec<String> {
     ]
     .map(String::from)
     .to_vec()
+}
+
+impl Heights for Welcome {
+    fn options(&self) -> Vec<usize> {
+        Vec::new()
+    }
+
+    fn choose(&mut self, _: usize, _: usize, _: &mut Context<Self>) {}
 }
 
 impl Render for Welcome {

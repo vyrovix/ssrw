@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::common::{
-    Dropdown, Settings, TextField, Tip, alert, button, group, labelled, navigation, page, row,
+    Dropdown, Heights, Settings, TextField, Tip, alert, button, group, navigation, page, row,
     scroll_body, toggle, unported_button,
 };
 
@@ -73,6 +73,7 @@ impl RecordPage {
             key.set_enabled(hotkey, cx);
         });
         preview_frame_rate.update(cx, |field, cx| {
+            field.hide_arrows();
             field.set_number(saved.number("record/preview_frame_rate", 10), cx)
         });
 
@@ -202,7 +203,12 @@ impl RecordPage {
 
     /// The values of a recording that has not started.
     fn information_group(&self, cx: &mut Context<Self>) -> Div {
-        let value = |label, text: &str| labelled(label, text.to_string());
+        // Half the window wide, so the column of labels is narrower than usual.
+        let value = |label: &'static str, text: &str| {
+            row()
+                .child(div().w(px(80.)).flex_shrink_0().child(label))
+                .child(div().flex_1().min_w_0().truncate().child(text.to_string()))
+        };
         group("Information")
             .child(value("Total time:", "0:00:00"))
             .child(value("FPS in:", "0.00"))
@@ -229,12 +235,22 @@ impl RecordPage {
 
     fn preview_group(&self) -> Div {
         group("Preview")
-            .child(labelled(
-                "Preview frame rate:",
-                self.preview_frame_rate.clone(),
-            ))
+            .child("Preview frame rate:")
+            .child(self.preview_frame_rate.clone())
             .child("Note: Previewing requires extra CPU time (especially at high frame rates).")
-            .child(unported_button("preview", "Start preview"))
+            .child(unported_button("preview", "Start preview").mt_auto())
+    }
+}
+
+impl Heights for RecordPage {
+    fn options(&self) -> Vec<usize> {
+        // Whether the recorded area can be shown.
+        vec![2]
+    }
+
+    fn choose(&mut self, _: usize, choice: usize, cx: &mut Context<Self>) {
+        self.fixed_area = choice == 1;
+        cx.notify();
     }
 }
 
@@ -242,8 +258,15 @@ impl Render for RecordPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let contents = scroll_body("record")
             .child(self.recording_group(cx))
-            .child(self.information_group(cx))
-            .child(self.preview_group())
+            .child(
+                // Information on the left, preview on the right, equally wide.
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .gap_3()
+                    .child(self.information_group(cx).flex_1().min_w_0())
+                    .child(self.preview_group().flex_1().min_w_0()),
+            )
             .child(group("Log").child("Recording is not ported to GPUI yet."));
         let footer = navigation(
             button("cancel", "Cancel recording")

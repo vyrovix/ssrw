@@ -8,7 +8,7 @@ use std::{fs, io};
 
 use gpui::popup::{PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupOptions};
 use gpui::{
-    AnyWindowHandle, App, Bounds, ClickEvent, Context, CursorStyle, Decorations, Div, Entity,
+    AnyWindowHandle, App, AvailableSpace, Bounds, ClickEvent, Context, CursorStyle, Decorations, Div, Entity,
     EventEmitter, FocusHandle, FontWeight, Global, KeyDownEvent, MouseButton, PathBuilder, Pixels,
     PromptLevel, ResizeEdge, ScrollEvent, SharedString, Size, Stateful, Task, TitlebarOptions,
     WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle,
@@ -178,6 +178,55 @@ enum Control {
     Minimize,
     Maximize,
     Close,
+}
+
+/// A page whose height depends on which options are chosen. Each option is a
+/// number of choices, and a choice only changes the height of its own group.
+pub(crate) trait Heights: Render + Sized {
+    /// The number of choices of each option.
+    fn options(&self) -> Vec<usize>;
+    fn choose(&mut self, option: usize, choice: usize, cx: &mut Context<Self>);
+}
+
+/// The height the page needs so that nothing in it has to scroll, whatever is
+/// chosen. It changes the chosen options, so measure a page that is not shown.
+/// This lays out elements, so it can only be called while a window is drawn.
+pub(crate) fn tallest<V: Heights>(
+    view: &Entity<V>,
+    width: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Pixels {
+    let height = |window: &mut Window, cx: &mut App| {
+        let space = size(
+            AvailableSpace::Definite(width),
+            AvailableSpace::MaxContent,
+        );
+        div()
+            .w(width)
+            .child(view.clone())
+            .into_any_element()
+            .layout_as_root(space, window, cx)
+            .height
+    };
+    let mut tallest = height(window, cx);
+    let options = view.read(cx).options();
+    // The groups are stacked, so the tallest choice of each can be kept while
+    // the next is tried, without trying every combination.
+    for (option, choices) in options.into_iter().enumerate() {
+        let mut best = 0;
+        let mut best_height = px(0.);
+        for choice in 0..choices {
+            view.update(cx, |view, cx| view.choose(option, choice, cx));
+            let height = height(window, cx);
+            if height > best_height {
+                (best, best_height) = (choice, height);
+            }
+        }
+        view.update(cx, |view, cx| view.choose(option, best, cx));
+        tallest = tallest.max(best_height);
+    }
+    tallest
 }
 
 /// A title bar button whose symbol is drawn, so that all three match.
@@ -554,7 +603,13 @@ pub(crate) fn group(title: &'static str) -> Div {
         .border_1()
         .border_color(rgb(BORDER))
         .rounded(px(CORNER_RADIUS))
-        .child(div().font_weight(FontWeight::BOLD).child(title))
+        .child(
+            div()
+                .flex()
+                .justify_center()
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        )
 }
 
 /// Items next to each other, centred vertically.
@@ -844,6 +899,8 @@ pub(crate) struct TextField {
     enabled: bool,
     tip: Option<&'static str>,
     focus: FocusHandle,
+    /// Whether a number field has buttons to step it.
+    arrows: bool,
 }
 
 impl TextField {
@@ -861,7 +918,13 @@ impl TextField {
             enabled: true,
             tip,
             focus: cx.focus_handle(),
+            arrows: true,
         }
+    }
+
+    /// Leaves out the step buttons. The arrow keys and scroll wheel still step.
+    pub(crate) fn hide_arrows(&mut self) {
+        self.arrows = false;
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -1006,7 +1069,7 @@ impl Render for TextField {
                     cx.stop_propagation();
                 }
             }));
-        let arrows = self.range.map(|_| {
+        let arrows = self.range.filter(|_| self.arrows).map(|_| {
             let arrow = |id: &'static str, label: &'static str, by: i64| {
                 button(id, label)
                     .h(px(27.))
@@ -1350,7 +1413,7 @@ impl Render for ProfileBox {
         let new = button("new", "New")
             .tip("Create a new profile with the current settings.")
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.naming = !this.naming;
+                this.naming = true;
                 this.name.update(cx, |name, cx| name.set_text("", cx));
                 cx.notify();
             }));
@@ -1374,29 +1437,27 @@ impl Render for ProfileBox {
                     },
                 );
             }));
-        let naming = self.naming.then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child("Enter a name for the new profile:")
-                .child(
-                    row()
-                        .child(div().flex_1().child(self.name.clone()))
-                        .child(button("create", "OK").on_click(
-                            cx.listener(|this, _: &ClickEvent, window, cx| this.create(window, cx)),
-                        )),
-                )
-        });
-        group(self.title)
-            .child(
-                row()
-                    .child(div().flex_1().min_w_0().child(self.list.clone()))
-                    .child(save)
-                    .child(new)
-                    .child(delete),
-            )
-            .children(naming)
+        let controls = if self.naming {
+            row()
+                .child("New name:")
+                .child(div().flex_1().min_w_0().child(self.name.clone()))
+                .child(button("create", "OK").on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.create(window, cx)),
+                ))
+                .child(button("cancel-new", "Cancel").on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.naming = false;
+                        cx.notify();
+                    },
+                )))
+        } else {
+            row()
+                .child(div().flex_1().min_w_0().child(self.list.clone()))
+                .child(save)
+                .child(new)
+                .child(delete)
+        };
+        group(self.title).child(controls)
     }
 }
 

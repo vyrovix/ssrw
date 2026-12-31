@@ -5,7 +5,7 @@ use std::path::Path;
 use gpui::{ClickEvent, Context, Div, Entity, EventEmitter, Window, div, prelude::*};
 
 use crate::common::{
-    Dropdown, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
+    Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
     labelled, navigation, page, radio, row, scroll_body, Tip, unported_button,
 };
 use crate::system::{self, Source};
@@ -156,6 +156,9 @@ impl InputPage {
         let v4l2_size = [size("v4l2-width", cx), size("v4l2-height", cx)];
         let pipewire_size = [size("pipewire-width", cx), size("pipewire-height", cx)];
         let scaled_size = [size("scaled-width", cx), size("scaled-height", cx)];
+        for field in &scaled_size {
+            field.update(cx, |field, _| field.hide_arrows());
+        }
         let frame_rate = number_field("frame-rate", 1, 1000, Some("The number of frames per second in the final video. Higher frame rates use more CPU time."), cx);
 
         cx.subscribe(&profiles, |this, profiles, event: &ProfileEvent, cx| match event {
@@ -611,6 +614,25 @@ fn combine(areas: &[Rectangle]) -> Rectangle {
         bottom = bottom.max(y + h);
     }
     [left, top, right - left, bottom - top]
+}
+
+impl Heights for InputPage {
+    fn options(&self) -> Vec<usize> {
+        vec![VIDEO_BACKENDS.len(), AREAS.len(), AUDIO_BACKENDS.len()]
+    }
+
+    fn choose(&mut self, option: usize, choice: usize, cx: &mut Context<Self>) {
+        match option {
+            0 => self
+                .video_backend
+                .update(cx, |list, cx| list.select(choice, cx)),
+            1 => self.area = choice,
+            _ => self
+                .audio_backend
+                .update(cx, |list, cx| list.select(choice, cx)),
+        }
+        self.sync(cx);
+    }
 }
 
 impl Render for InputPage {
