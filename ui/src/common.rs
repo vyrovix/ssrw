@@ -1,10 +1,18 @@
-//! Constants and widgets shared by the windows.
+//! Constants, widgets and settings handling shared by the windows.
 
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+use std::{fs, io};
+
+use gpui::popup::{PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupOptions};
 use gpui::{
-    AnyView, App, Bounds, Context, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels,
-    ResizeEdge, SharedString, Size, Stateful, TitlebarOptions, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative,
-    rgb,
+    AnyWindowHandle, App, Bounds, ClickEvent, Context, CursorStyle, Decorations, Div, Entity,
+    EventEmitter, FocusHandle, FontWeight, Global, KeyDownEvent, MouseButton, PathBuilder, Pixels,
+    PromptLevel, ResizeEdge, ScrollEvent, SharedString, Size, Stateful, Task, TitlebarOptions,
+    WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle,
+    WindowKind, WindowOptions, canvas, div, point, prelude::*, px, relative, rgb, size,
 };
 
 // Replace PROJECT_URL with SSRWs website if it ever gets one besides its GitHub.
@@ -286,27 +294,1139 @@ pub(crate) fn checkbox(id: &'static str, label: &'static str, checked: bool) -> 
         .child(label)
 }
 
-struct Tooltip(SharedString);
+/// Opens a window below `anchor`, which is in the coordinates of `window`. It
+/// may reach past the edges of that window, but stays on the screen. The second
+/// value is set where we had to place it ourselves (X11).
+///
+/// The window opens after the current update, so the caller has to await the
+/// result, and close the window if it is no longer wanted by then.
+fn open_popup<V: Render>(
+    view: Entity<V>,
+    anchor: Bounds<Pixels>,
+    wanted: Size<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Task<Option<(WindowHandle<V>, bool)>> {
+    let display = window.display(cx);
+    let display_id = display.as_ref().map(|display| display.id());
+    let options = move |kind, bounds| WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: false,
+        kind,
+        is_movable: false,
+        is_resizable: false,
+        display_id,
+        ..Default::default()
+    };
+
+    // Wayland: the compositor places the popup against its parent.
+    let popup = PopupOptions {
+        parent: window.window_handle(),
+        anchor_rect: anchor,
+        anchor: PopupAnchor::BottomLeft,
+        gravity: PopupGravity::BottomRight,
+        constraint_adjustment: PopupConstraintAdjustment::SLIDE_X
+            | PopupConstraintAdjustment::FLIP_Y
+            | PopupConstraintAdjustment::RESIZE_Y,
+        offset: Default::default(),
+        grab: false,
+    };
+    let native = view.clone();
+    let bounds = Bounds::new(anchor.origin, wanted);
+    let screen = display.map(|display| display.bounds());
+    let parent = window.bounds().origin;
+
+    cx.spawn(async move |cx| {
+        if let Ok(handle) = cx
+            .open_window(
+                options(WindowKind::AnchoredPopup(popup), bounds),
+                move |_, _| native,
+            )
+            .await
+        {
+            return Some((handle, false));
+        }
+
+        // Elsewhere we give the position on the screen.
+        let screen = screen?;
+        let [screen_x, screen_y, screen_width, screen_height] = [
+            screen.origin.x,
+            screen.origin.y,
+            screen.size.width,
+            screen.size.height,
+        ]
+        .map(f32::from);
+        let x = f32::from(parent.x) + f32::from(anchor.origin.x);
+        let top = f32::from(parent.y) + f32::from(anchor.origin.y);
+        let bottom = top + f32::from(anchor.size.height);
+        let below = screen_y + screen_height - bottom;
+        let above = top - screen_y;
+        let width = f32::from(wanted.width).min(screen_width);
+        let height = f32::from(wanted.height);
+        let (y, height) = if height <= below || below >= above {
+            (bottom, height.min(below))
+        } else {
+            (top - height.min(above), height.min(above))
+        };
+        let x = x.min(screen_x + screen_width - width).max(screen_x);
+        let bounds = Bounds::new(point(px(x), px(y)), size(px(width), px(height.max(1.))));
+        cx.open_window(options(WindowKind::PopUp, bounds), move |_, _| view)
+            .await
+            .ok()
+            .map(|handle| (handle, true))
+    })
+}
+
+/// The width of one line of text in the interface's font.
+fn text_width(text: &str, window: &Window) -> f32 {
+    let run = window.text_style().to_run(text.len());
+    let line = window.text_system().shape_line(
+        SharedString::from(text.to_string()),
+        px(TEXT_SIZE),
+        &[run],
+        None,
+    );
+    f32::from(line.x_for_index(text.len()))
+}
+
+const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
+const TOOLTIP_LINE: f32 = 19.;
+
+#[derive(Default)]
+struct Tooltips {
+    /// Changes whenever a tooltip that is waiting to appear no longer should.
+    generation: u64,
+    open: Option<AnyWindowHandle>,
+}
+
+impl Global for Tooltips {}
+
+struct Tooltip(&'static str);
 
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The transparent padding keeps the text clear of the mouse pointer.
-        let text_box = div()
+        div()
+            .size_full()
             .px_1()
             .py(px(2.))
-            .text_size(px(TOOLTIP_SIZE))
-            .line_height(relative(1.25))
-            .rounded(px(3.))
             .border_1()
             .border_color(rgb(TOOLTIP_BORDER))
             .bg(rgb(TOOLTIP_BACKGROUND))
             .text_color(rgb(TEXT_COLOR))
-            .child(self.0.clone());
-        div().pt(px(22.)).pl(px(14.)).child(text_box)
+            .text_size(px(TOOLTIP_SIZE))
+            .line_height(px(TOOLTIP_LINE))
+            .child(self.0)
     }
 }
 
-/// For an element's `.tooltip(...)`.
-pub(crate) fn tooltip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView {
-    move |_, cx| cx.new(|_| Tooltip(text.into())).into()
+/// Removes the tooltip that is shown or about to be.
+pub(crate) fn hide_tooltip(cx: &mut App) {
+    let tooltips = cx.default_global::<Tooltips>();
+    tooltips.generation += 1;
+    if let Some(open) = tooltips.open.take() {
+        open.update(cx, |_, window, _| window.remove_window()).ok();
+    }
+}
+
+fn show_tooltip(text: &'static str, window: &mut Window, cx: &mut App) {
+    // Text wraps only if it is wider than the screen.
+    let limit = window
+        .display(cx)
+        .map_or(f32::MAX, |display| f32::from(display.bounds().size.width));
+    let widths: Vec<f32> = text.lines().map(|line| text_width(line, window)).collect();
+    // The padding, the border and a little to spare.
+    let width = (widths.iter().copied().fold(0., f32::max) + 14.).min(limit);
+    let lines: f32 = widths
+        .iter()
+        .map(|line| {
+            if *line + 14. <= width {
+                1.
+            } else {
+                // One more, as lines break between words.
+                (line / (width - 14.)).ceil() + 1.
+            }
+        })
+        .sum();
+    let height = lines * TOOLTIP_LINE + 6.;
+
+    // Below and to the right of the pointer. The anchor must be in the window.
+    let mouse = window.mouse_position();
+    let viewport = window.viewport_size();
+    let x = (f32::from(mouse.x) + 14.).min(f32::from(viewport.width) - 1.);
+    let y = f32::from(mouse.y).max(0.);
+    let tall = (f32::from(viewport.height) - y).min(22.).max(1.);
+    let anchor = Bounds::new(point(px(x), px(y)), size(px(1.), px(tall)));
+
+    let view = cx.new(|_| Tooltip(text));
+    let opening = open_popup(view, anchor, size(px(width), px(height)), window, cx);
+    let generation = cx.default_global::<Tooltips>().generation;
+    cx.spawn(async move |cx| {
+        let Some((handle, _)) = opening.await else {
+            return;
+        };
+        cx.update(|cx| {
+            let tooltips = cx.default_global::<Tooltips>();
+            if tooltips.generation == generation {
+                tooltips.open = Some(handle.into());
+            } else {
+                // Hidden while the window was still opening.
+                handle
+                    .update(cx, |_, window, _| window.remove_window())
+                    .ok();
+            }
+        });
+    })
+    .detach();
+}
+
+/// Adds a tooltip to an element.
+pub(crate) trait Tip {
+    fn tip(self, text: &'static str) -> Self;
+}
+
+impl Tip for Stateful<Div> {
+    fn tip(self, text: &'static str) -> Self {
+        self.on_hover(move |hovered, window, cx| {
+            hide_tooltip(cx);
+            if !*hovered {
+                return;
+            }
+            let generation = cx.default_global::<Tooltips>().generation;
+            window
+                .spawn(cx, async move |cx| {
+                    cx.background_executor().timer(TOOLTIP_DELAY).await;
+                    cx.update(|window, cx| {
+                        if cx.default_global::<Tooltips>().generation == generation {
+                            show_tooltip(text, window, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| hide_tooltip(cx))
+    }
+}
+
+/// The Back and Continue buttons at the bottom of a page.
+pub(crate) fn navigation(back: Stateful<Div>, forward: Stateful<Div>) -> Div {
+    div()
+        .flex()
+        .gap_2()
+        .child(back.flex_1())
+        .child(forward.flex_1())
+}
+
+/// A titled frame around related controls.
+pub(crate) fn group(title: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .gap_2()
+        .p_2()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .rounded(px(CORNER_RADIUS))
+        .child(div().font_weight(FontWeight::BOLD).child(title))
+}
+
+/// Items next to each other, centred vertically.
+pub(crate) fn row() -> Div {
+    div().flex().items_center().gap_2()
+}
+
+/// A label in a fixed column, so that the controls after it line up.
+pub(crate) fn labelled(label: &'static str, control: impl IntoElement) -> Div {
+    row()
+        .child(div().w(px(150.)).flex_shrink_0().child(label))
+        .child(div().flex_1().min_w_0().child(control))
+}
+
+/// A round choice, followed by its label. The caller keeps the state.
+pub(crate) fn radio(id: &'static str, label: &'static str, selected: bool) -> Stateful<Div> {
+    let dot = div()
+        .size(px(14.))
+        .flex()
+        .justify_center()
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .bg(rgb(CONTROL_BACKGROUND))
+        .when(selected, |dot| {
+            dot.child(div().size(px(6.)).rounded_full().bg(rgb(TEXT_COLOR)))
+        });
+    row().id(id).cursor_pointer().child(dot).child(label)
+}
+
+/// A button for something the GPUI interface cannot do yet.
+pub(crate) fn unported_button(id: &'static str, label: &'static str) -> Stateful<Div> {
+    button(id, label)
+        .opacity(0.5)
+        .cursor_default()
+        .tip("Not ported to GPUI yet. Use the Qt interface.")
+}
+
+/// Sent when the user picks an item of a [`Dropdown`].
+pub(crate) struct Picked;
+
+const ITEM_HEIGHT: f32 = 24.;
+const LIST_HEIGHT: f32 = 240.;
+
+/// The window below an open [`Dropdown`].
+struct DropdownList {
+    items: Vec<SharedString>,
+    owner: WeakEntity<Dropdown>,
+}
+
+impl Render for DropdownList {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let items = self.items.iter().enumerate().map(|(index, item)| {
+            div()
+                .id(("item", index))
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .h(px(ITEM_HEIGHT))
+                .px_2()
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+                .child(item.clone())
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.owner
+                        .update(cx, |owner, cx| owner.pick(index, cx))
+                        .ok();
+                    window.remove_window();
+                }))
+        });
+        div()
+            .id("list")
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .border_1()
+            .border_color(rgb(BORDER))
+            .bg(rgb(CONTROL_BACKGROUND))
+            .text_color(rgb(TEXT_COLOR))
+            .text_size(px(TEXT_SIZE))
+            .line_height(relative(1.2))
+            .children(items)
+    }
+}
+
+/// Where the button and its window were when the list was opened.
+type Placement = (Bounds<Pixels>, Bounds<Pixels>);
+
+struct OpenList {
+    window: WindowHandle<DropdownList>,
+    placement: Placement,
+    /// Placed by us, so it never has the keyboard.
+    positioned: bool,
+}
+
+/// A combo box.
+pub(crate) struct Dropdown {
+    id: &'static str,
+    items: Vec<SharedString>,
+    selected: usize,
+    open: Option<OpenList>,
+    /// The number of the list that is still opening, if one is.
+    opening: Option<u64>,
+    /// How many lists have been asked for.
+    requests: u64,
+    /// Where the button was last drawn.
+    button: Rc<Cell<Bounds<Pixels>>>,
+    enabled: bool,
+    tip: Option<&'static str>,
+}
+
+impl EventEmitter<Picked> for Dropdown {}
+
+impl Dropdown {
+    pub(crate) fn new(id: &'static str, items: Vec<String>, tip: Option<&'static str>) -> Self {
+        Dropdown {
+            id,
+            items: items.into_iter().map(Into::into).collect(),
+            selected: 0,
+            open: None,
+            opening: None,
+            requests: 0,
+            button: Rc::default(),
+            enabled: true,
+            tip,
+        }
+    }
+
+    pub(crate) fn selected(&self) -> usize {
+        self.selected
+    }
+
+    pub(crate) fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.selected = index.min(self.items.len().saturating_sub(1));
+        cx.notify();
+    }
+
+    pub(crate) fn set_items(&mut self, items: Vec<String>, cx: &mut Context<Self>) {
+        self.items = items.into_iter().map(Into::into).collect();
+        self.select(self.selected, cx);
+    }
+
+    pub(crate) fn set_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.enabled = enabled;
+        if !enabled {
+            self.close(cx);
+        }
+        cx.notify();
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.opening = None;
+        if let Some(open) = self.open.take() {
+            open.window
+                .update(cx, |_, window, _| window.remove_window())
+                .ok();
+            cx.notify();
+        }
+    }
+
+    fn pick(&mut self, index: usize, cx: &mut Context<Self>) {
+        // The list closes itself.
+        self.open = None;
+        self.opening = None;
+        self.selected = index;
+        cx.emit(Picked);
+        cx.notify();
+    }
+
+    /// Opens the list below the button, or closes it.
+    fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open.is_some() || self.opening.is_some() {
+            self.close(cx);
+            return;
+        }
+        if !self.enabled || self.items.is_empty() {
+            return;
+        }
+        let anchor = self.button.get();
+        let width = self
+            .items
+            .iter()
+            .map(|item| text_width(item, window) + 24.)
+            .fold(f32::from(anchor.size.width), f32::max);
+        let height = (self.items.len() as f32 * ITEM_HEIGHT + 2.).min(LIST_HEIGHT);
+        let list = DropdownList {
+            items: self.items.clone(),
+            owner: cx.weak_entity(),
+        };
+        let view = cx.new(|_| list);
+        let wanted = size(px(width), px(height));
+        let opening = open_popup(view, anchor, wanted, window, cx);
+        let placement = (anchor, window.bounds());
+        self.requests += 1;
+        let request = self.requests;
+        self.opening = Some(request);
+        cx.spawn(async move |this, cx| {
+            let opened = opening.await;
+            let unwanted = this.update(cx, |this, cx| {
+                if this.opening != Some(request) {
+                    return opened.map(|(handle, _)| handle);
+                }
+                this.opening = None;
+                this.open = opened.map(|(handle, positioned)| OpenList {
+                    window: handle,
+                    placement,
+                    positioned,
+                });
+                cx.notify();
+                None
+            });
+            // Closed while the window was still opening.
+            if let Ok(Some(handle)) = unwanted {
+                handle
+                    .update(cx, |_, window, _| window.remove_window())
+                    .ok();
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+impl Render for Dropdown {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = self.items.get(self.selected).cloned().unwrap_or_default();
+        let enabled = self.enabled;
+        let button = self.button.clone();
+        let open = self
+            .open
+            .as_ref()
+            .map(|open| (open.placement, open.positioned));
+        let owner = cx.weak_entity();
+        // Records where the button is, and closes the list if it moves away.
+        let tracker = canvas(
+            move |bounds, window, cx| {
+                button.set(bounds);
+                let Some((placement, positioned)) = open else {
+                    return;
+                };
+                let moved = placement != (bounds, window.bounds());
+                if moved || (positioned && !window.is_window_active()) {
+                    window.defer(cx, move |_, cx| {
+                        owner.update(cx, |this, cx| this.close(cx)).ok();
+                    });
+                }
+            },
+            |_, _, _, _| (),
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        div()
+            .id(self.id)
+            .relative()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(px(27.))
+            .px_2()
+            .border_1()
+            .border_color(rgb(BORDER))
+            .rounded(px(3.))
+            .bg(rgb(CONTROL_BACKGROUND))
+            .child(div().flex_1().min_w_0().truncate().child(current))
+            .child("▾")
+            .child(tracker)
+            .when(!enabled, |el| el.opacity(0.5))
+            .when_some(self.tip, |el, tip| el.tip(tip))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.toggle(window, cx)))
+            // A click anywhere else in this window closes the list.
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close(cx)))
+    }
+}
+
+/// A line of text, or with a range, a number with arrows.
+pub(crate) struct TextField {
+    id: &'static str,
+    text: String,
+    /// In characters.
+    cursor: usize,
+    range: Option<(u32, u32)>,
+    enabled: bool,
+    tip: Option<&'static str>,
+    focus: FocusHandle,
+}
+
+impl TextField {
+    pub(crate) fn new(
+        id: &'static str,
+        range: Option<(u32, u32)>,
+        tip: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        TextField {
+            id,
+            text: String::new(),
+            cursor: 0,
+            range,
+            enabled: true,
+            tip,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The value, brought into range.
+    pub(crate) fn number(&self) -> u32 {
+        let value = self.text.parse().unwrap_or(0);
+        match self.range {
+            Some((low, high)) => value.clamp(low, high),
+            None => value,
+        }
+    }
+
+    pub(crate) fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.text = text.into();
+        self.cursor = self.text.chars().count();
+        cx.notify();
+    }
+
+    pub(crate) fn set_number(&mut self, value: u32, cx: &mut Context<Self>) {
+        let value = match self.range {
+            Some((low, high)) => value.clamp(low, high),
+            None => value,
+        };
+        self.set_text(value.to_string(), cx);
+    }
+
+    pub(crate) fn set_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.enabled = enabled;
+        cx.notify();
+    }
+
+    fn step(&mut self, by: i64, cx: &mut Context<Self>) {
+        if self.enabled {
+            let value = (i64::from(self.number()) + by).clamp(0, i64::from(u32::MAX));
+            self.set_number(value as u32, cx);
+        }
+    }
+
+    fn insert(&mut self, new: &str) {
+        for character in new.chars() {
+            let allowed = match self.range {
+                Some(_) => character.is_ascii_digit() && self.text.len() < 9,
+                None => !character.is_control(),
+            };
+            if allowed {
+                let at = byte_index(&self.text, self.cursor);
+                self.text.insert(at, character);
+                self.cursor += 1;
+            }
+        }
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.enabled {
+            return;
+        }
+        let length = self.text.chars().count();
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "left" => self.cursor = self.cursor.saturating_sub(1),
+            "right" => self.cursor = (self.cursor + 1).min(length),
+            "home" => self.cursor = 0,
+            "end" => self.cursor = length,
+            "backspace" if self.cursor > 0 => {
+                self.cursor -= 1;
+                let at = byte_index(&self.text, self.cursor);
+                self.text.remove(at);
+            }
+            "delete" if self.cursor < length => {
+                let at = byte_index(&self.text, self.cursor);
+                self.text.remove(at);
+            }
+            "up" if self.range.is_some() => self.step(1, cx),
+            "down" if self.range.is_some() => self.step(-1, cx),
+            "v" if keystroke.modifiers.control => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.insert(&text);
+                }
+            }
+            _ if !keystroke.modifiers.control && !keystroke.modifiers.platform => {
+                if let Some(text) = &keystroke.key_char {
+                    self.insert(text);
+                }
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+}
+
+fn byte_index(text: &str, cursor: usize) -> usize {
+    text.char_indices()
+        .nth(cursor)
+        .map_or(text.len(), |(index, _)| index)
+}
+
+impl Render for TextField {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = self.enabled && self.focus.is_focused(window);
+        let text = if focused {
+            // Scrolls long text so that the cursor stays in view.
+            let skip = self.cursor.saturating_sub(40);
+            let at = byte_index(&self.text, self.cursor);
+            let start = byte_index(&self.text, skip);
+            row()
+                .gap_0()
+                .child(self.text[start..at].to_string())
+                .child(div().w(px(1.)).h(px(17.)).bg(rgb(TEXT_COLOR)))
+                .child(self.text[at..].to_string())
+        } else {
+            row().child(self.text.clone())
+        };
+        let field = div()
+            .id(self.id)
+            .track_focus(&self.focus)
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .flex()
+            .items_center()
+            .h(px(27.))
+            .px_2()
+            .border_1()
+            .border_color(rgb(if focused { TITLE_TEXT } else { BORDER }))
+            .rounded(px(3.))
+            .bg(rgb(CONTROL_BACKGROUND))
+            .cursor(CursorStyle::IBeam)
+            .child(text)
+            .when_some(self.tip, |el, tip| el.tip(tip))
+            .on_key_down(cx.listener(Self::key))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                if this.range.is_some() && this.focus.is_focused(window) {
+                    let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
+                    if delta != 0. {
+                        this.step(if delta > 0. { 1 } else { -1 }, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }));
+        let arrows = self.range.map(|_| {
+            let arrow = |id: &'static str, label: &'static str, by: i64| {
+                button(id, label)
+                    .h(px(27.))
+                    .px_1()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.step(by, cx)))
+            };
+            row()
+                .gap_0()
+                .child(arrow("down", "▾", -1))
+                .child(arrow("up", "▴", 1))
+        });
+        row()
+            .gap_1()
+            .when(!self.enabled, |el| el.opacity(0.5))
+            .child(field)
+            .children(arrows)
+    }
+}
+
+/// The settings files of the Qt interface (`QSettings` in INI format). Lines
+/// that are not changed are kept as they are.
+#[derive(Clone, Default)]
+pub(crate) struct Settings {
+    lines: Vec<String>,
+}
+
+impl Settings {
+    pub(crate) fn parse(text: &str) -> Self {
+        Settings {
+            lines: text.lines().map(String::from).collect(),
+        }
+    }
+
+    /// A missing file is empty. Other errors are returned, so that settings
+    /// which could not be read are never overwritten.
+    pub(crate) fn load(path: &Path) -> io::Result<Self> {
+        match fs::read_to_string(path) {
+            Ok(text) => Ok(Self::parse(&text)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Replaces the file in one step, so that it cannot be left half written.
+    pub(crate) fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let temporary = path.with_extension("conf.new");
+        fs::write(&temporary, self.text())?;
+        fs::rename(temporary, path)
+    }
+
+    pub(crate) fn text(&self) -> String {
+        self.lines.join("\n") + "\n"
+    }
+
+    /// The line holding `section/key`, or where it would go.
+    fn find(&self, name: &str) -> (Option<usize>, Option<usize>) {
+        let (section, key) = name.split_once('/').unwrap_or(("General", name));
+        let header = format!("[{section}]");
+        let Some(start) = self.lines.iter().position(|line| *line == header) else {
+            return (None, None);
+        };
+        let line = self.lines[start + 1..]
+            .iter()
+            .take_while(|line| !line.starts_with('['))
+            .position(|line| line.split_once('=').is_some_and(|(k, _)| k == key));
+        (Some(start), line.map(|offset| start + 1 + offset))
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<String> {
+        let line = &self.lines[self.find(name).1?];
+        line.split_once('=').map(|(_, value)| unescape(value))
+    }
+
+    pub(crate) fn string(&self, name: &str, default: &str) -> String {
+        self.get(name).unwrap_or_else(|| default.into())
+    }
+
+    pub(crate) fn flag(&self, name: &str, default: bool) -> bool {
+        self.get(name).map_or(default, |value| value == "true")
+    }
+
+    pub(crate) fn number(&self, name: &str, default: u32) -> u32 {
+        self.get(name)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    }
+
+    pub(crate) fn set(&mut self, name: &str, value: impl ToString) {
+        let (section, key) = name.split_once('/').unwrap_or(("General", name));
+        let entry = format!("{key}={}", escape(&value.to_string()));
+        match self.find(name) {
+            (_, Some(line)) => self.lines[line] = entry,
+            (Some(start), None) => self.lines.insert(start + 1, entry),
+            (None, None) => self.lines.extend([format!("[{section}]"), entry]),
+        }
+    }
+}
+
+/// Writes a value the way `QSettings` does, readable by Qt 5 and Qt 6.
+fn escape(value: &str) -> String {
+    let quote = value.contains([';', ',', '=']) || value.starts_with(' ') || value.ends_with(' ');
+    let mut result = String::new();
+    if value.starts_with('@') {
+        result.push('@');
+    }
+    let mut after_hex = false;
+    for unit in value.encode_utf16() {
+        let character = char::from_u32(u32::from(unit)).filter(char::is_ascii);
+        match character {
+            Some('"') => result.push_str("\\\""),
+            Some('\\') => result.push_str("\\\\"),
+            Some('\n') => result.push_str("\\n"),
+            Some('\r') => result.push_str("\\r"),
+            Some('\t') => result.push_str("\\t"),
+            // A hex digit here would be read as part of the previous escape.
+            Some(c) if !c.is_control() && !(after_hex && c.is_ascii_hexdigit()) => result.push(c),
+            _ => {
+                result.push_str(&format!("\\x{unit:x}"));
+                after_hex = true;
+                continue;
+            }
+        }
+        after_hex = false;
+    }
+    if quote {
+        format!("\"{result}\"")
+    } else {
+        result
+    }
+}
+
+fn unescape(value: &str) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut characters = value.chars().peekable();
+    while let Some(mut character) = characters.next() {
+        if character == '"' {
+            continue;
+        }
+        if character == '\\' {
+            match characters.next() {
+                Some('n') => character = '\n',
+                Some('r') => character = '\r',
+                Some('t') => character = '\t',
+                Some('x') => {
+                    let mut unit = 0u32;
+                    while let Some(digit) = characters.peek().and_then(|c| c.to_digit(16)) {
+                        unit = (unit * 16 + digit) & 0xffff;
+                        characters.next();
+                    }
+                    units.push(unit as u16);
+                    continue;
+                }
+                Some(other) => character = other,
+                None => break,
+            }
+        }
+        units.extend_from_slice(character.encode_utf16(&mut [0; 2]));
+    }
+    let text = String::from_utf16_lossy(&units);
+    match text.strip_prefix("@@") {
+        Some(rest) => format!("@{rest}"),
+        None => text,
+    }
+}
+
+/// What a [`ProfileBox`] asks its page to do.
+pub(crate) enum ProfileEvent {
+    /// Fill the page from these settings.
+    Load(Settings),
+    /// Write the page's settings to this file.
+    Save(PathBuf),
+}
+
+struct Profile {
+    /// Percent encoded, as in the file name.
+    name: String,
+    can_delete: bool,
+}
+
+/// The row for choosing, saving and deleting profiles.
+pub(crate) struct ProfileBox {
+    title: &'static str,
+    user_dir: PathBuf,
+    system_dir: PathBuf,
+    profiles: Vec<Profile>,
+    list: Entity<Dropdown>,
+    name: Entity<TextField>,
+    naming: bool,
+}
+
+impl EventEmitter<ProfileEvent> for ProfileBox {}
+
+impl ProfileBox {
+    pub(crate) fn new(
+        title: &'static str,
+        kind: &str,
+        settings: &Path,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let system = option_env!("SSR_SYSTEM_DIR").unwrap_or("/usr/share/simplescreenrecorder");
+        let list = cx.new(|_| Dropdown::new("profiles", Vec::new(), None));
+        cx.subscribe(&list, |this, _, _: &Picked, cx| this.load_selected(cx))
+            .detach();
+        let name = cx.new(|cx| TextField::new("profile-name", None, None, cx));
+        let mut this = ProfileBox {
+            title,
+            user_dir: settings.with_file_name(kind),
+            system_dir: Path::new(system).join(kind),
+            profiles: Vec::new(),
+            list,
+            name,
+            naming: false,
+        };
+        this.refresh("", cx);
+        this
+    }
+
+    /// The name of the chosen profile, empty for none.
+    pub(crate) fn selected_name(&self, cx: &App) -> String {
+        self.selected(cx)
+            .map_or_else(String::new, |profile| profile.name.clone())
+    }
+
+    fn selected(&self, cx: &App) -> Option<&Profile> {
+        let index = self.list.read(cx).selected().checked_sub(1)?;
+        self.profiles.get(index)
+    }
+
+    /// Reads the list of profiles again and chooses `name`.
+    pub(crate) fn refresh(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.profiles.clear();
+        for (dir, can_delete) in [(&self.system_dir, false), (&self.user_dir, true)] {
+            for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.extension().is_none_or(|e| e != "conf") {
+                    continue;
+                }
+                let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                match self.profiles.iter_mut().find(|p| p.name == name) {
+                    Some(profile) => profile.can_delete |= can_delete,
+                    None => self.profiles.push(Profile {
+                        name: name.into(),
+                        can_delete,
+                    }),
+                }
+            }
+        }
+        self.profiles.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut items = vec!["(none)".to_string()];
+        items.extend(self.profiles.iter().map(|p| percent_decode(&p.name)));
+        let index = self.profiles.iter().position(|p| p.name == name);
+        self.list.update(cx, |list, cx| {
+            list.set_items(items, cx);
+            list.select(index.map_or(0, |i| i + 1), cx);
+        });
+        cx.notify();
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.user_dir.join(format!("{name}.conf"))
+    }
+
+    fn load_selected(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let name = self.selected_name(cx);
+        if name.is_empty() {
+            return;
+        }
+        let mut path = self.file(&name);
+        if !path.exists() {
+            path = self.system_dir.join(format!("{name}.conf"));
+        }
+        match fs::read_to_string(&path) {
+            Ok(text) => cx.emit(ProfileEvent::Load(Settings::parse(&text))),
+            Err(error) => eprintln!("Can't load profile: {error}"),
+        }
+    }
+
+    /// Asks before running `action`.
+    fn confirm(
+        &mut self,
+        question: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let answer = window.prompt(PromptLevel::Warning, question, None, &["Yes", "No"], cx);
+        cx.spawn(async move |this, cx| {
+            if let Ok(0) = answer.await {
+                this.update(cx, action).ok();
+            }
+        })
+        .detach();
+    }
+
+    fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = percent_encode(self.name.read(cx).text());
+        if name.is_empty() {
+            return;
+        }
+        self.naming = false;
+        cx.notify();
+        let path = self.file(&name);
+        if path.exists() {
+            self.confirm(
+                "A profile with the same name already exists. Are you sure that you want to replace it?",
+                window,
+                cx,
+                move |_, cx| cx.emit(ProfileEvent::Save(path)),
+            );
+        } else {
+            cx.emit(ProfileEvent::Save(path));
+        }
+    }
+}
+
+impl Render for ProfileBox {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let chosen = self.selected(cx).map(|p| p.can_delete);
+        let save = button("save", "Save")
+            .tip("Save the current settings to this profile.")
+            .when(chosen.is_none(), |el| el.opacity(0.5))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                let name = this.selected_name(cx);
+                if name.is_empty() {
+                    return;
+                }
+                let path = this.file(&name);
+                this.confirm(
+                    "Are you sure that you want to overwrite this profile?",
+                    window,
+                    cx,
+                    move |_, cx| cx.emit(ProfileEvent::Save(path)),
+                );
+            }));
+        let new = button("new", "New")
+            .tip("Create a new profile with the current settings.")
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.naming = !this.naming;
+                this.name.update(cx, |name, cx| name.set_text("", cx));
+                cx.notify();
+            }));
+        let delete = button("delete", "Delete")
+            .tip("Delete this profile.")
+            .when(chosen != Some(true), |el| el.opacity(0.5))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                if !this.selected(cx).is_some_and(|p| p.can_delete) {
+                    return;
+                }
+                let path = this.file(&this.selected_name(cx));
+                this.confirm(
+                    "Are you sure that you want to delete this profile?",
+                    window,
+                    cx,
+                    move |this, cx| {
+                        if let Err(error) = fs::remove_file(path) {
+                            eprintln!("Can't delete profile: {error}");
+                        }
+                        this.refresh("", cx);
+                    },
+                );
+            }));
+        let naming = self.naming.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child("Enter a name for the new profile:")
+                .child(
+                    row()
+                        .child(div().flex_1().child(self.name.clone()))
+                        .child(button("create", "OK").on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| this.create(window, cx)),
+                        )),
+                )
+        });
+        group(self.title)
+            .child(
+                row()
+                    .child(div().flex_1().min_w_0().child(self.list.clone()))
+                    .child(save)
+                    .child(new)
+                    .child(delete),
+            )
+            .children(naming)
+    }
+}
+
+fn percent_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&first, tail)) = rest.split_first() {
+        let decoded = (first == b'%')
+            .then(|| tail.get(..2))
+            .flatten()
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match decoded {
+            Some(byte) => {
+                bytes.push(byte);
+                rest = &tail[2..];
+            }
+            None => {
+                bytes.push(first);
+                rest = tail;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_survive_the_settings_format() {
+        for value in ["plain", "a,b=c;d", " spaced ", "@at", "é1 \"q\" \\ \n", "🎥f"] {
+            let mut settings = Settings::default();
+            settings.set("output/file", value);
+            assert_eq!(settings.get("output/file").as_deref(), Some(value));
+        }
+    }
+
+    #[test]
+    fn profile_names_round_trip() {
+        let name = "Live Stream (1000kbps)";
+        assert_eq!(percent_encode(name), "Live%20Stream%20%281000kbps%29");
+        assert_eq!(percent_decode(&percent_encode(name)), name);
+    }
 }

@@ -1,70 +1,49 @@
 //! The Welcome page, ported from `src/GUI/PageWelcome.cpp`.
 
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::{fs, io};
 
-use gpui::{App, ClickEvent, Context, Image, ImageFormat, Window, div, img, prelude::*, px, size};
-use gpui_platform::application;
+use gpui::{ClickEvent, Context, EventEmitter, Image, ImageFormat, Window, div, img, prelude::*, px};
 
 use crate::about::open_about;
 use crate::common::{
-    REPOSITORY_URL, WINDOW_PADDING_X, body, button, checkbox, link, page, tooltip, window_options,
+    REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
 };
 
-struct Welcome {
+pub(crate) struct Welcome {
     logo: Arc<Image>,
     skip: bool,
     settings: PathBuf,
     version: &'static str,
 }
 
-/// Reads `welcome/skip_page` from the Qt settings file.
-fn read_skip(text: &str) -> bool {
-    let mut section = "";
-    for line in text.lines() {
-        if line.starts_with('[') {
-            section = line;
-        } else if section == "[welcome]" {
-            if let Some(value) = line.strip_prefix("skip_page=") {
-                return value == "true";
-            }
+/// Asks the window to show the input page.
+pub(crate) struct Continue;
+
+impl EventEmitter<Continue> for Welcome {}
+
+impl Welcome {
+    pub(crate) fn new(settings: PathBuf, version: &'static str, skip: bool) -> Self {
+        let logo = Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            include_bytes!("../../data/resources/header.png").to_vec(),
+        ));
+        Welcome {
+            logo,
+            skip,
+            settings,
+            version,
         }
     }
-    false
-}
 
-/// Returns the settings with only `welcome/skip_page` changed.
-fn write_skip(text: &str, skip: bool) -> String {
-    let entry = format!("skip_page={skip}");
-    let mut lines: Vec<&str> = text.lines().collect();
-    match lines.iter().position(|line| *line == "[welcome]") {
-        Some(start) => {
-            let existing = lines[start + 1..]
-                .iter()
-                .take_while(|line| !line.starts_with('['))
-                .position(|line| line.starts_with("skip_page="));
-            match existing {
-                Some(offset) => lines[start + 1 + offset] = &entry,
-                None => lines.insert(start + 1, &entry),
-            }
-        }
-        None => lines.extend(["[welcome]", entry.as_str()]),
+    fn toggle_skip(&mut self) -> io::Result<()> {
+        let mut settings = Settings::load(&self.settings)?;
+        settings.set("welcome/skip_page", !self.skip);
+        settings.save(&self.settings)?;
+        self.skip = !self.skip;
+        Ok(())
     }
-    lines.join("\n") + "\n"
-}
-
-fn save_skip(path: &Path, skip: bool) -> io::Result<()> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        // Never overwrite settings that could not be read.
-        Err(error) => return Err(error),
-    };
-    // Replace the file in one step, so that it cannot be left half written.
-    let temporary = path.with_extension("conf.new");
-    fs::write(&temporary, write_skip(&text, skip))?;
-    fs::rename(temporary, path)
 }
 
 fn about_text(version: &str) -> Vec<String> {
@@ -121,60 +100,21 @@ impl Render for Welcome {
             ))
             .child(
                 checkbox("skip", "Skip this page next time", self.skip)
-                    .tooltip(tooltip(
-                        "Go directly to the input page when the program is started.",
-                    ))
+                    .tip(
+                        "Go directly to the input page when the program is started.")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        match save_skip(&this.settings, !this.skip) {
-                            Ok(()) => this.skip = !this.skip,
-                            Err(error) => eprintln!("Could not save the settings: {error}"),
+                        if let Err(error) = this.toggle_skip() {
+                            eprintln!("Could not save the settings: {error}");
                         }
                         cx.notify();
                     })),
             );
 
-        let proceed = button("continue", "→ Continue").on_click(|_, window, _| {
-            eprintln!("The input page has not been ported to GPUI yet.");
-            window.remove_window();
-        });
+        let proceed = button("continue", "→ Continue")
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Continue)));
 
         page(window, "SimpleScreenRecorder".into(), contents, proceed)
     }
-}
-
-/// Shows the Welcome page and returns once it is closed, which also closes any
-/// other window, such as About.
-pub fn run_welcome(settings: PathBuf, version: &'static str) {
-    application().run(move |cx: &mut App| {
-        cx.on_window_closed(|cx, _| {
-            if !cx
-                .windows()
-                .iter()
-                .any(|w| w.downcast::<Welcome>().is_some())
-            {
-                cx.quit();
-            }
-        })
-        .detach();
-        let skip = fs::read_to_string(&settings).is_ok_and(|text| read_skip(&text));
-        let logo = Arc::new(Image::from_bytes(
-            ImageFormat::Png,
-            include_bytes!("../../data/resources/header.png").to_vec(),
-        ));
-        // The window opens at its minimum size.
-        let minimum = size(px(480.), px(670.));
-        let options = window_options("SimpleScreenRecorder".into(), minimum, minimum, cx);
-        cx.open_window(options, move |_, cx| {
-            cx.activate(true);
-            cx.new(|_| Welcome {
-                logo,
-                skip,
-                settings,
-                version,
-            })
-        })
-        .detach_and_log_err(cx);
-    });
 }
 
 #[cfg(test)]
@@ -184,9 +124,11 @@ mod tests {
     #[test]
     fn skip_page_leaves_other_settings_alone() {
         let text = "[input]\nskip_page=no\n\n[welcome]\nskip_page=false\n";
-        let changed = write_skip(text, true);
-        assert_eq!(changed, text.replace("=false", "=true"));
-        assert!(read_skip(&changed));
-        assert_eq!(write_skip("", true), "[welcome]\nskip_page=true\n");
+        let mut settings = Settings::parse(text);
+        settings.set("welcome/skip_page", true);
+        assert_eq!(settings.text(), text.replace("=false", "=true"));
+        let mut empty = Settings::default();
+        empty.set("welcome/skip_page", true);
+        assert_eq!(empty.text(), "[welcome]\nskip_page=true\n");
     }
 }

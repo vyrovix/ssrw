@@ -2,7 +2,11 @@
 
 mod about;
 mod common;
+mod input;
+mod output;
+mod system;
 mod welcome;
+mod wizard;
 
 pub use about::run_about;
-pub use welcome::run_welcome;
+pub use wizard::run_welcome;
