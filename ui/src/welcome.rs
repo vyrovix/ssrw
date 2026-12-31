@@ -8,7 +8,7 @@ use gpui::{ClickEvent, Context, EventEmitter, Image, ImageFormat, Window, div, i
 
 use crate::about::open_about;
 use crate::common::{
-    Heights, REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
+    FOOTER_HEIGHT, Heights, REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
 };
 
 pub(crate) struct Welcome {
@@ -119,6 +119,8 @@ impl Render for Welcome {
             );
 
         let proceed = button("continue", "→ Continue")
+            .h(px(FOOTER_HEIGHT))
+            .my_0()
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Continue)));
 
         page(window, "SimpleScreenRecorder".into(), contents, proceed)

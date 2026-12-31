@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::common::{
-    Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
+    CONTROL_HEIGHT, Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
     alert, labelled, navigation, page, row, scroll_body, Tip,
 };
 use crate::system;
@@ -187,9 +187,6 @@ impl OutputPage {
         let audio_codec = list("audio-codec", Vec::new(), "The codec that will be used to compress the audio stream. You shouldn't worry too much about\nthis, because the size of the audio data is usually negligible compared to the size of the video data.\nAnd if you're only recording your own voice (i.e. no music), the quality won't matter that much anyway.\n- Vorbis (libvorbis) is great, this is the recommended codec.\n- MP3 (libmp3lame) is reasonably good.\n- AAC is a good codec, but the implementations used here (libvo_aacenc or the experimental ffmpeg aac encoder)\n   are pretty bad. Only use it if you have no other choice.\n- Uncompressed will simply store the sound data without compressing it. The file will be quite large, but it's very fast.", cx);
         let audio_codec_av = list("audio-codec-av", audio_codecs_av.clone(), "For advanced users. You can use any libav/ffmpeg audio codec, but many of them are not useful or may not work.", cx);
         let audio_kbit_rate = field("audio-rate", Some((0, 999_999)), "The audio bit rate (in kilobit per second). A higher value means a higher quality. The typical value is 128.", cx);
-        for field in [&video_kbit_rate, &audio_kbit_rate] {
-            field.update(cx, |field, _| field.hide_arrows());
-        }
         let audio_options = field("audio-options", None, "Custom codec options separated by commas (e.g. option1=value1,option2=value2,option3=value3)", cx);
 
         cx.subscribe(&profiles, |this, profiles, event: &ProfileEvent, cx| match event {
@@ -521,9 +518,9 @@ impl OutputPage {
                     el.relative().child(
                         div()
                             .absolute()
-                            .top(px(3.))
+                            .top_0()
                             .w(px(8.))
-                            .h(px(18.))
+                            .h(px(CONTROL_HEIGHT))
                             .rounded(px(3.))
                             .bg(rgb(0x5e5c64)),
                     )
@@ -548,7 +545,7 @@ impl OutputPage {
                     .id("crf")
                     .flex()
                     .flex_1()
-                    .h(px(24.))
+                    .h(px(CONTROL_HEIGHT))
                     .cursor_pointer()
                     .children(steps)
                     .tip("This setting changes the video quality. A lower value means a higher quality.\nThe allowed range is 0-51 (0 means lossless, the default is 23)."),

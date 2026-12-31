@@ -6,7 +6,7 @@ use gpui::{App, Context, FontWeight, SharedString, Window, div, prelude::*, px, 
 use gpui_platform::application;
 
 use crate::common::{
-    PROJECT_URL, REPOSITORY_URL, TITLE_SIZE, button, link, page, scroll_body, window_options,
+    FOOTER_HEIGHT, PROJECT_URL, REPOSITORY_URL, TITLE_SIZE, button, link, page, scroll_body, window_options,
 };
 
 const NOTICE: &str = "SimpleScreenRecorder is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.";
@@ -45,7 +45,9 @@ impl Render for About {
                 ),
             );
 
-        let close = button("close", "Close").on_click(|_, window, _| window.remove_window());
+        let close = button("close", "Close")
+            .h(px(FOOTER_HEIGHT))
+            .my_0().on_click(|_, window, _| window.remove_window());
 
         page(window, text(8), contents, close)
     }

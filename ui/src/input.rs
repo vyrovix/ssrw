@@ -156,10 +156,8 @@ impl InputPage {
         let v4l2_size = [size("v4l2-width", cx), size("v4l2-height", cx)];
         let pipewire_size = [size("pipewire-width", cx), size("pipewire-height", cx)];
         let scaled_size = [size("scaled-width", cx), size("scaled-height", cx)];
-        for field in &scaled_size {
-            field.update(cx, |field, _| field.hide_arrows());
-        }
         let frame_rate = number_field("frame-rate", 1, 1000, Some("The number of frames per second in the final video. Higher frame rates use more CPU time."), cx);
+        frame_rate.update(cx, |field, _| field.show_arrows());
 
         cx.subscribe(&profiles, |this, profiles, event: &ProfileEvent, cx| match event {
             ProfileEvent::Load(settings) => this.load(settings, cx),
@@ -519,8 +517,7 @@ impl InputPage {
                         this.sync(cx);
                     })),
             )
-            .child(labelled("Scaled width:", self.scaled_size[0].clone()))
-            .child(labelled("Scaled height:", self.scaled_size[1].clone()))
+            .child(pair(["Scaled width:", "Scaled height:"], &self.scaled_size))
             .child(
                 checkbox("cursor", "Record cursor", self.record_cursor)
                     .when(!cursor_recordable, |el| el.opacity(0.5))

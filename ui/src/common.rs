@@ -23,6 +23,16 @@ pub(crate) const CORNER_RADIUS: f32 = 5.;
 // Every font size in the interface. Line heights follow them.
 const TOOLTIP_SIZE: f32 = 15.;
 const TEXT_SIZE: f32 = 15.;
+const LINE_HEIGHT: f32 = 1.2;
+/// Controls are as tall as a line of text, so that a line with a control takes
+/// no more room than one without.
+pub(crate) const CONTROL_HEIGHT: f32 = TEXT_SIZE * LINE_HEIGHT;
+/// How far a button, dropdown or text field reaches above and below its line,
+/// into the gap between lines. Change this to resize them without moving
+/// anything else. The gap is 8, so from 4 the controls of two lines touch.
+const CONTROL_OVERHANG: f32 = 3.;
+/// The buttons at the bottom of a page are larger.
+pub(crate) const FOOTER_HEIGHT: f32 = 27.;
 pub(crate) const TITLE_SIZE: f32 = 24.;
 /// Left and right of both the title bar and the contents.
 pub(crate) const WINDOW_PADDING_X: f32 = 12.;
@@ -112,7 +122,7 @@ fn frame(window: &Window, title: SharedString) -> (Div, Vec<Div>) {
         .bg(rgb(BACKGROUND))
         .text_color(rgb(TEXT_COLOR))
         .text_size(px(TEXT_SIZE))
-        .line_height(relative(1.2));
+        .line_height(relative(LINE_HEIGHT));
     if !own_frame {
         return (root, Vec::new());
     }
@@ -311,7 +321,8 @@ pub(crate) fn button(id: &'static str, label: &'static str) -> gpui::Stateful<gp
         .flex()
         .justify_center()
         .items_center()
-        .h(px(27.))
+        .h(px(CONTROL_HEIGHT + 2. * CONTROL_OVERHANG))
+        .my(px(-CONTROL_OVERHANG))
         .px_2()
         .border_1()
         .border_color(rgb(BORDER))
@@ -588,8 +599,8 @@ pub(crate) fn navigation(back: Stateful<Div>, forward: Stateful<Div>) -> Div {
     div()
         .flex()
         .gap_2()
-        .child(back.flex_1())
-        .child(forward.flex_1())
+        .child(back.flex_1().h(px(FOOTER_HEIGHT)).my_0())
+        .child(forward.flex_1().h(px(FOOTER_HEIGHT)).my_0())
 }
 
 /// A titled frame around related controls.
@@ -620,7 +631,7 @@ pub(crate) fn row() -> Div {
 /// A label in a fixed column, so that the controls after it line up.
 pub(crate) fn labelled(label: &'static str, control: impl IntoElement) -> Div {
     row()
-        .child(div().w(px(150.)).flex_shrink_0().child(label))
+        .child(div().w(px(160.)).flex_shrink_0().child(label))
         .child(div().flex_1().min_w_0().child(control))
 }
 
@@ -693,7 +704,7 @@ impl Render for DropdownList {
             .bg(rgb(CONTROL_BACKGROUND))
             .text_color(rgb(TEXT_COLOR))
             .text_size(px(TEXT_SIZE))
-            .line_height(relative(1.2))
+            .line_height(relative(LINE_HEIGHT))
             .children(items)
     }
 }
@@ -872,7 +883,8 @@ impl Render for Dropdown {
             .flex()
             .items_center()
             .gap_2()
-            .h(px(27.))
+            .h(px(CONTROL_HEIGHT + 2. * CONTROL_OVERHANG))
+            .my(px(-CONTROL_OVERHANG))
             .px_2()
             .border_1()
             .border_color(rgb(BORDER))
@@ -889,7 +901,11 @@ impl Render for Dropdown {
     }
 }
 
-/// A line of text, or with a range, a number with arrows.
+/// How long a step button is held before it repeats, and how often it then does.
+const REPEAT_DELAY: Duration = Duration::from_millis(400);
+const REPEAT_INTERVAL: Duration = Duration::from_millis(60);
+
+/// A line of text, or with a range, a number.
 pub(crate) struct TextField {
     id: &'static str,
     text: String,
@@ -901,6 +917,8 @@ pub(crate) struct TextField {
     focus: FocusHandle,
     /// Whether a number field has buttons to step it.
     arrows: bool,
+    /// Steps the number for as long as one of those buttons is held.
+    repeat: Option<Task<()>>,
 }
 
 impl TextField {
@@ -918,13 +936,35 @@ impl TextField {
             enabled: true,
             tip,
             focus: cx.focus_handle(),
-            arrows: true,
+            arrows: false,
+            repeat: None,
         }
     }
 
-    /// Leaves out the step buttons. The arrow keys and scroll wheel still step.
-    pub(crate) fn hide_arrows(&mut self) {
-        self.arrows = false;
+    /// Adds buttons that step a number. The arrow keys and scroll wheel step
+    /// it with or without them.
+    pub(crate) fn show_arrows(&mut self) {
+        self.arrows = true;
+    }
+
+    /// Steps once, then again and again until `stop_stepping`.
+    fn start_stepping(&mut self, by: i64, cx: &mut Context<Self>) {
+        self.step(by, cx);
+        self.repeat = Some(cx.spawn(async move |this, cx| {
+            let mut wait = REPEAT_DELAY;
+            loop {
+                cx.background_executor().timer(wait).await;
+                if this.update(cx, |this, cx| this.step(by, cx)).is_err() {
+                    break;
+                }
+                wait = REPEAT_INTERVAL;
+            }
+        }));
+    }
+
+    fn stop_stepping(&mut self) {
+        // Dropping the task cancels it.
+        self.repeat = None;
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -1036,7 +1076,7 @@ impl Render for TextField {
             row()
                 .gap_0()
                 .child(self.text[start..at].to_string())
-                .child(div().w(px(1.)).h(px(17.)).bg(rgb(TEXT_COLOR)))
+                .child(div().w(px(1.)).h(px(CONTROL_HEIGHT - 4.)).bg(rgb(TEXT_COLOR)))
                 .child(self.text[at..].to_string())
         } else {
             row().child(self.text.clone())
@@ -1050,7 +1090,8 @@ impl Render for TextField {
             .whitespace_nowrap()
             .flex()
             .items_center()
-            .h(px(27.))
+            .h(px(CONTROL_HEIGHT + 2. * CONTROL_OVERHANG))
+            .my(px(-CONTROL_OVERHANG))
             .px_2()
             .border_1()
             .border_color(rgb(if focused { TITLE_TEXT } else { BORDER }))
@@ -1072,9 +1113,25 @@ impl Render for TextField {
         let arrows = self.range.filter(|_| self.arrows).map(|_| {
             let arrow = |id: &'static str, label: &'static str, by: i64| {
                 button(id, label)
-                    .h(px(27.))
                     .px_1()
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.step(by, cx)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| this.start_stepping(by, cx)),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.stop_stepping()),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.stop_stepping()),
+                    )
+                    // In case the release is never seen.
+                    .on_hover(cx.listener(|this, hovered: &bool, _, _| {
+                        if !hovered {
+                            this.stop_stepping();
+                        }
+                    }))
             };
             row()
                 .gap_0()

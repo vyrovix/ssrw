@@ -73,7 +73,6 @@ impl RecordPage {
             key.set_enabled(hotkey, cx);
         });
         preview_frame_rate.update(cx, |field, cx| {
-            field.hide_arrows();
             field.set_number(saved.number("record/preview_frame_rate", 10), cx)
         });
 
