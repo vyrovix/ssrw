@@ -27,6 +27,13 @@ impl Settings {
         }
     }
 
+    /// Changes some of the settings in a file and keeps the rest.
+    pub(crate) fn update(path: &Path, change: impl FnOnce(&mut Self)) -> io::Result<()> {
+        let mut settings = Self::load(path)?;
+        change(&mut settings);
+        settings.save(path)
+    }
+
     /// Replaces the file in one step, so that it cannot be left half written.
     pub(crate) fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent() {

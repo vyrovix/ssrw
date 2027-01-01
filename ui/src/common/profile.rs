@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, PromptLevel, Window, div, prelude::*};
+use gpui::{App, ClickEvent, Context, Entity, EventEmitter, Window, div, prelude::*};
 
-use super::controls::button;
+use super::controls::{Dim, button, confirm};
 use super::dropdown::{Dropdown, Picked};
 use super::layout::{group, row};
 use super::settings::Settings;
@@ -75,6 +75,17 @@ impl ProfileBox {
         self.profiles.get(index)
     }
 
+    /// Writes a page's settings to a profile, and chooses it.
+    pub(crate) fn write(&mut self, file: &Path, settings: &Settings, cx: &mut Context<Self>) {
+        match settings.save(file) {
+            Ok(()) => {
+                let name = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+                self.refresh(name, cx);
+            }
+            Err(error) => eprintln!("Could not save the profile: {error}"),
+        }
+    }
+
     /// Reads the list of profiles again and chooses `name`.
     pub(crate) fn refresh(&mut self, name: &str, cx: &mut Context<Self>) {
         self.profiles.clear();
@@ -127,23 +138,6 @@ impl ProfileBox {
         }
     }
 
-    /// Asks before running `action`.
-    fn confirm(
-        &mut self,
-        question: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        action: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
-    ) {
-        let answer = window.prompt(PromptLevel::Warning, question, None, &["Yes", "No"], cx);
-        cx.spawn(async move |this, cx| {
-            if let Ok(0) = answer.await {
-                this.update(cx, action).ok();
-            }
-        })
-        .detach();
-    }
-
     fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = percent_encode(self.name.read(cx).text());
         if name.is_empty() {
@@ -153,7 +147,7 @@ impl ProfileBox {
         cx.notify();
         let path = self.file(&name);
         if path.exists() {
-            self.confirm(
+            confirm(
                 "A profile with the same name already exists. Are you sure that you want to replace it?",
                 window,
                 cx,
@@ -170,14 +164,14 @@ impl Render for ProfileBox {
         let chosen = self.selected(cx).map(|p| p.can_delete);
         let save = button("save", "Save")
             .tip("Save the current settings to this profile.")
-            .when(chosen.is_none(), |el| el.opacity(0.5))
+            .dimmed(chosen.is_none())
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 let name = this.selected_name(cx);
                 if name.is_empty() {
                     return;
                 }
                 let path = this.file(&name);
-                this.confirm(
+                confirm(
                     "Are you sure that you want to overwrite this profile?",
                     window,
                     cx,
@@ -193,13 +187,13 @@ impl Render for ProfileBox {
             }));
         let delete = button("delete", "Delete")
             .tip("Delete this profile.")
-            .when(chosen != Some(true), |el| el.opacity(0.5))
+            .dimmed(chosen != Some(true))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 if !this.selected(cx).is_some_and(|p| p.can_delete) {
                     return;
                 }
                 let path = this.file(&this.selected_name(cx));
-                this.confirm(
+                confirm(
                     "Are you sure that you want to delete this profile?",
                     window,
                     cx,

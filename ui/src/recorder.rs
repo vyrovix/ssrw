@@ -3,10 +3,10 @@
 //! error and its statistics file, so recording works as it does under Qt.
 
 use std::collections::HashMap;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Write, self};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{Receiver, self};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 

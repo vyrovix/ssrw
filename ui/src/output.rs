@@ -5,13 +5,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
-    PromptLevel, Window, div, prelude::*, px, rgb,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, MouseButton, MouseDownEvent,
+    MouseMoveEvent, PromptLevel, Window, div, prelude::*, px, rgb,
 };
 
 use crate::common::{
-    CONTROL_HEIGHT, Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
-    alert, labelled, navigation, page, row, scroll_body, Tip,
+    CONTROL_HEIGHT, Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, Tip,
+    alert, button, checkbox, group, labelled, navigation, page, row, scroll_body,
 };
 use crate::system;
 
@@ -194,13 +194,7 @@ impl OutputPage {
             ProfileEvent::Save(file) => {
                 let mut settings = Settings::default();
                 this.save_profile(&mut settings, cx);
-                match settings.save(file) {
-                    Ok(()) => {
-                        let name = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-                        profiles.update(cx, |profiles, cx| profiles.refresh(name, cx));
-                    }
-                    Err(error) => eprintln!("Could not save the profile: {error}"),
-                }
+                profiles.update(cx, |profiles, cx| profiles.write(file, &settings, cx));
             }
         })
         .detach();

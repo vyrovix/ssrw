@@ -5,8 +5,8 @@ use std::process::Command;
 use gpui::{App, ClickEvent, Context, Entity, WeakEntity, Window, div, prelude::*, px, size};
 
 use crate::common::{
-    FOOTER_HEIGHT, TextField, Tip, button, checkbox, group, labelled, page, scroll_body,
-    window_options,
+    TextField, Tip, button, checkbox, footer_button, group, labelled, launch, open_dialog, page,
+    scroll_body,
 };
 use crate::input::InputPage;
 
@@ -80,10 +80,8 @@ impl OpenGlDialog {
         if !text(2).is_empty() {
             command.current_dir(text(2));
         }
-        match command.spawn() {
-            // Waited for, so that it does not linger once it exits.
-            Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-            Err(error) => eprintln!("The application could not be launched: {error}"),
+        if let Err(error) = launch(&mut command) {
+            eprintln!("The application could not be launched: {error}");
         }
     }
 
@@ -99,9 +97,7 @@ impl OpenGlDialog {
 
 impl Render for OpenGlDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = |i: usize| {
-            labelled(TEXTS[i].1, self.texts[i].clone())
-        };
+        let text = |i: usize| labelled(TEXTS[i].1, self.texts[i].clone());
         let (channel, command, directory) = (text(0), text(1), text(2));
         let contents = scroll_body("opengl")
             .child(div().flex_shrink_0().child(WARNING))
@@ -116,9 +112,7 @@ impl Render for OpenGlDialog {
                     ))),
             )
             .child(group("Stream settings").child(self.flag(2, cx)));
-        let close = button("close", "Close")
-            .h(px(FOOTER_HEIGHT))
-            .my_0()
+        let close = footer_button("close", "Close")
             .on_click(|_, window, _| window.remove_window());
         page(window, "OpenGL Settings".into(), contents, close)
     }
@@ -131,33 +125,29 @@ pub(crate) fn open(
     cx: &mut App,
 ) {
     let window_size = size(px(520.), px(600.));
-    let options = window_options("OpenGL Settings".into(), window_size, window_size, cx);
-    cx.open_window(options, move |_, cx| {
-        cx.new(|cx| {
-            let get = |key: &str| {
-                values
-                    .iter()
-                    .find(|value| value.0 == key)
-                    .map_or("", |value| value.1.as_str())
-            };
-            let texts = TEXTS.map(|(key, _, tip)| {
-                let field = cx.new(|cx| TextField::new(key, None, Some(tip), cx));
-                field.update(cx, |field, cx| field.set_text(get(key), cx));
-                field
-            });
-            cx.on_release(|this: &mut OpenGlDialog, cx| {
-                let values = this.values(cx);
-                this.owner
-                    .update(cx, |input, _| input.set_glinject(values))
-                    .ok();
-            })
-            .detach();
-            OpenGlDialog {
-                owner,
-                flags: FLAGS.map(|flag| get(flag.0) == "true"),
-                texts,
-            }
+    open_dialog("OpenGL Settings".into(), window_size, window_size, cx, move |cx: &mut Context<OpenGlDialog>| {
+        let get = |key: &str| {
+            values
+                .iter()
+                .find(|value| value.0 == key)
+                .map_or("", |value| value.1.as_str())
+        };
+        let texts = TEXTS.map(|(key, _, tip)| {
+            let field = cx.new(|cx| TextField::new(key, None, Some(tip), cx));
+            field.update(cx, |field, cx| field.set_text(get(key), cx));
+            field
+        });
+        cx.on_release(|this: &mut OpenGlDialog, cx| {
+            let values = this.values(cx);
+            this.owner
+                .update(cx, |input, _| input.set_glinject(values))
+                .ok();
         })
-    })
-    .detach_and_log_err(cx);
+        .detach();
+        OpenGlDialog {
+            owner,
+            flags: FLAGS.map(|flag| get(flag.0) == "true"),
+            texts,
+        }
+    });
 }

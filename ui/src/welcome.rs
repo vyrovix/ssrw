@@ -8,7 +8,8 @@ use gpui::{ClickEvent, Context, EventEmitter, Image, ImageFormat, Window, div, i
 
 use crate::about::open_about;
 use crate::common::{
-    FOOTER_HEIGHT, Heights, REPOSITORY_URL, Settings, WINDOW_PADDING_X, body, button, checkbox, link, page, Tip,
+    Heights, REPOSITORY_URL, Settings, Tip, WINDOW_PADDING_X, body, button, checkbox,
+    footer_button, link, page,
 };
 
 pub(crate) struct Welcome {
@@ -37,11 +38,17 @@ impl Welcome {
         }
     }
 
+    /// Whether the input page is the start screen.
+    pub(crate) fn skipped(&self) -> bool {
+        self.skip
+    }
+
     fn toggle_skip(&mut self) -> io::Result<()> {
-        let mut settings = Settings::load(&self.settings)?;
-        settings.set("welcome/skip_page", !self.skip);
-        settings.save(&self.settings)?;
-        self.skip = !self.skip;
+        let skip = !self.skip;
+        Settings::update(&self.settings, |settings| {
+            settings.set("welcome/skip_page", skip)
+        })?;
+        self.skip = skip;
         Ok(())
     }
 }
@@ -118,9 +125,7 @@ impl Render for Welcome {
                     })),
             );
 
-        let proceed = button("continue", "→ Continue")
-            .h(px(FOOTER_HEIGHT))
-            .my_0()
+        let proceed = footer_button("continue", "→ Continue")
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Continue)));
 
         page(window, "SimpleScreenRecorder".into(), contents, proceed)

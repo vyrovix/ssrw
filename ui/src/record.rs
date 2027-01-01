@@ -6,15 +6,16 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
-    ClickEvent, Context, Div, Entity, EventEmitter, PromptLevel, Task, Window, div, prelude::*, px,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, PromptLevel, Task, Window, div,
+    prelude::*, px,
 };
 
 use crate::common::{
-    Dropdown, Heights, Settings, TextField, Tip, alert, button, group, navigation, page, row,
-    scroll_body, text_box, toggle, unported_button,
+    Dim, Dropdown, Heights, Settings, TextField, Tip, alert, button, confirm, duration, every,
+    group, navigation, page, readable, row, scroll_body, text_box, toggle, unported_button,
 };
 use crate::recorder::{Message, Recorder, State};
-use crate::schedule::{self, Schedule};
+use crate::schedule::{Schedule, self};
 
 /// How often the recorder is listened to.
 const TICK: Duration = Duration::from_millis(200);
@@ -70,34 +71,6 @@ pub(crate) struct RecordPage {
     statistics: HashMap<String, String>,
     log: Vec<String>,
     listening: Option<Task<()>>,
-}
-
-/// `h:mm:ss`.
-fn duration(seconds: i64) -> String {
-    format!(
-        "{}:{:02}:{:02}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60
-    )
-}
-
-/// A number with the largest prefix that keeps it at least one.
-fn readable(value: u64, step: f64, prefixes: [&str; 4], unit: &str) -> String {
-    let mut scaled = value as f64;
-    let mut prefix = "";
-    for next in prefixes {
-        if scaled < step {
-            break;
-        }
-        scaled /= step;
-        prefix = next;
-    }
-    if prefix.is_empty() {
-        format!("{value} {unit}")
-    } else {
-        format!("{scaled:.1} {prefix}{unit}")
-    }
 }
 
 /// The file name shown before recording. It is not chosen yet, but a stream is
@@ -188,14 +161,7 @@ impl RecordPage {
                 return;
             }
         }
-        self.listening = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(TICK).await;
-                if this.update(cx, |this, cx| this.listen(cx)).is_err() {
-                    break;
-                }
-            }
-        }));
+        self.listening = Some(every(TICK, cx, Self::listen));
     }
 
     fn listen(&mut self, cx: &mut Context<Self>) {
@@ -296,10 +262,7 @@ impl RecordPage {
         if self.recorder.is_none() || self.recorded || self.ending.is_some() {
             return;
         }
-        let result = Settings::load(&self.settings).and_then(|mut settings| {
-            self.save(&mut settings, cx);
-            settings.save(&self.settings)
-        });
+        let result = Settings::update(&self.settings, |settings| self.save(settings, cx));
         match result {
             Ok(()) => self.launch(cx),
             Err(error) => self.log.push(format!("Could not save the settings: {error}")),
@@ -312,7 +275,7 @@ impl RecordPage {
         cx.notify();
     }
 
-    pub(crate) fn save(&self, settings: &mut Settings, cx: &gpui::App) {
+    pub(crate) fn save(&self, settings: &mut Settings, cx: &App) {
         self.schedule.save(settings);
         settings.set("record/hotkey_enable", self.hotkey);
         settings.set("record/hotkey_ctrl", self.ctrl);
@@ -331,10 +294,27 @@ impl RecordPage {
         );
     }
 
+    /// A checkbox for one of the hotkey's modifier keys.
+    fn modifier(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        checked: bool,
+        flag: fn(&mut Self) -> &mut bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hotkey && !self.recorded && self.ending.is_none();
+        let change = move |this: &mut Self, cx: &mut Context<Self>| {
+            let flag = flag(this);
+            *flag = !*flag;
+            this.apply(cx);
+        };
+        toggle(id, label, checked, enabled, change, cx)
+    }
+
     fn recording_group(&self, cx: &mut Context<Self>) -> Div {
         // Settings the recorder has already read.
         let unlocked = !self.recorded && self.ending.is_none();
-        let enabled = self.hotkey && unlocked;
         let hotkey = toggle(
             "hotkey",
             "Enable recording hotkey",
@@ -390,7 +370,7 @@ impl RecordPage {
                     ))
                     .child(
                         button("schedule-edit", "Edit schedule")
-                            .when(!unlocked, |el| el.opacity(0.5))
+                            .dimmed(!unlocked)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 if !this.recorded && this.ending.is_none() {
                                     let schedule = this.schedule.clone();
@@ -406,50 +386,10 @@ impl RecordPage {
                     // Tight enough to stay on one line in the smallest window.
                     .gap_1()
                     .child("Hotkey:")
-                    .child(toggle(
-                        "ctrl",
-                        "Ctrl +",
-                        self.ctrl,
-                        enabled,
-                        |this: &mut Self, cx| {
-                            this.ctrl = !this.ctrl;
-                            this.apply(cx);
-                        },
-                        cx,
-                    ))
-                    .child(toggle(
-                        "shift",
-                        "Shift +",
-                        self.shift,
-                        enabled,
-                        |this: &mut Self, cx| {
-                            this.shift = !this.shift;
-                            this.apply(cx);
-                        },
-                        cx,
-                    ))
-                    .child(toggle(
-                        "alt",
-                        "Alt +",
-                        self.alt,
-                        enabled,
-                        |this: &mut Self, cx| {
-                            this.alt = !this.alt;
-                            this.apply(cx);
-                        },
-                        cx,
-                    ))
-                    .child(toggle(
-                        "super",
-                        "Super +",
-                        self.super_key,
-                        enabled,
-                        |this: &mut Self, cx| {
-                            this.super_key = !this.super_key;
-                            this.apply(cx);
-                        },
-                        cx,
-                    ))
+                    .child(self.modifier("ctrl", "Ctrl +", self.ctrl, |this| &mut this.ctrl, cx))
+                    .child(self.modifier("shift", "Shift +", self.shift, |this| &mut this.shift, cx))
+                    .child(self.modifier("alt", "Alt +", self.alt, |this| &mut this.alt, cx))
+                    .child(self.modifier("super", "Super +", self.super_key, |this| &mut this.super_key, cx))
                     .child(div().w(px(60.)).child(self.key.clone())),
             )
     }
@@ -556,19 +496,8 @@ impl Render for RecordPage {
                         this.end(Ending::Cancel, cx);
                         return;
                     }
-                    let answer = window.prompt(
-                        PromptLevel::Warning,
-                        "Are you sure that you want to cancel this recording?",
-                        None,
-                        &["Yes", "No"],
-                        cx,
-                    );
-                    cx.spawn(async move |this, cx| {
-                        if let Ok(0) = answer.await {
-                            this.update(cx, |this, cx| this.end(Ending::Cancel, cx)).ok();
-                        }
-                    })
-                    .detach();
+                    let question = "Are you sure that you want to cancel this recording?";
+                    confirm(question, window, cx, |this, cx| this.end(Ending::Cancel, cx));
                 },
             )),
             button("save-recording", "Save recording").on_click(cx.listener(

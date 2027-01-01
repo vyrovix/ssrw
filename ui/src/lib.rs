@@ -2,6 +2,7 @@
 
 mod about;
 mod common;
+mod done;
 mod input;
 mod opengl;
 mod output;

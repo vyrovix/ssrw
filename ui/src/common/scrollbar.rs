@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Bounds, Context, DispatchPhase, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, ScrollHandle, Task, Window, canvas, fill, point,
-    prelude::*, px, rgba, size,
+    MouseUpEvent, Pixels, ScrollEvent, ScrollHandle, Task, Window, canvas, fill, point, prelude::*,
+    px, rgba, size,
 };
 
 use super::theme::{BORDER, BUTTON_HOVER, TITLE_TEXT};

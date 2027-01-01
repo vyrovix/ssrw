@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use gpui::{App, ClickEvent, Context, Entity, WeakEntity, Window, div, prelude::*, px, size};
 
 use crate::common::{
-    FOOTER_HEIGHT, Settings, TextField, area, button, page, row, scroll_body, window_options,
+    Settings, TextField, area, button, every, footer_button, open_dialog, page, row, scroll_body,
 };
 use crate::record::RecordPage;
 
@@ -228,9 +228,7 @@ impl Render for ScheduleDialog {
                 button("add", "Add")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add(cx))),
             ));
-        let close = button("close", "Close")
-            .h(px(FOOTER_HEIGHT))
-            .my_0()
+        let close = footer_button("close", "Close")
             .on_click(|_, window, _| window.remove_window());
         page(window, "Recording schedule".into(), contents, close)
     }
@@ -239,42 +237,30 @@ impl Render for ScheduleDialog {
 /// Opens the dialog. The schedule is handed back however it is closed.
 pub(crate) fn open(owner: WeakEntity<RecordPage>, schedule: Schedule, cx: &mut App) {
     let window_size = size(px(520.), px(400.));
-    let options = window_options("Recording schedule".into(), window_size, window_size, cx);
-    cx.open_window(options, move |_, cx| {
-        cx.new(|cx| {
-            let rows = schedule
-                .entries
-                .iter()
-                .map(|entry| Row {
-                    time: time_field(&entry.time, cx),
-                    pause: entry.pause,
-                })
-                .collect();
-            cx.on_release(|this: &mut ScheduleDialog, cx| {
-                let schedule = this.schedule(cx);
-                this.owner
-                    .update(cx, |record, cx| record.set_schedule(schedule, cx))
-                    .ok();
+    open_dialog("Recording schedule".into(), window_size, window_size, cx, move |cx: &mut Context<ScheduleDialog>| {
+        let rows = schedule
+            .entries
+            .iter()
+            .map(|entry| Row {
+                time: time_field(&entry.time, cx),
+                pause: entry.pause,
             })
-            .detach();
-            // Keeps the current time current.
-            cx.spawn(async move |this, cx| {
-                loop {
-                    cx.background_executor().timer(Duration::from_secs(1)).await;
-                    if this.update(cx, |_, cx| cx.notify()).is_err() {
-                        break;
-                    }
-                }
-            })
-            .detach();
-            ScheduleDialog {
-                owner,
-                utc: schedule.utc,
-                rows,
-            }
+            .collect();
+        cx.on_release(|this: &mut ScheduleDialog, cx| {
+            let schedule = this.schedule(cx);
+            this.owner
+                .update(cx, |record, cx| record.set_schedule(schedule, cx))
+                .ok();
         })
-    })
-    .detach_and_log_err(cx);
+        .detach();
+        // Keeps the current time current.
+        every(Duration::from_secs(1), cx, |_, cx| cx.notify()).detach();
+        ScheduleDialog {
+            owner,
+            utc: schedule.utc,
+            rows,
+        }
+    });
 }
 
 #[cfg(test)]

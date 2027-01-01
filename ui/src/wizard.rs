@@ -9,8 +9,9 @@ use gpui::{App, Context, Entity, Pixels, Size, Window, canvas, div, prelude::*, 
 use gpui_platform::application;
 
 use crate::common::{
-    FOOTER_HEIGHT, Settings, button, hide_tooltip, page, scroll_body, tallest, window_options,
+    Settings, footer_button, hide_tooltip, page, scroll_body, tallest, window_options,
 };
+use crate::done::{DonePage, Restart};
 use crate::input::{InputEvent, InputPage};
 use crate::output::{OutputEvent, OutputPage};
 use crate::record::{RecordEvent, RecordPage, Recording};
@@ -39,6 +40,7 @@ enum Page {
     Input,
     Output,
     Record,
+    Done,
 }
 
 struct Wizard {
@@ -48,6 +50,7 @@ struct Wizard {
     input: Entity<InputPage>,
     output: Entity<OutputPage>,
     record: Entity<RecordPage>,
+    done: Entity<DonePage>,
 }
 
 impl Wizard {
@@ -58,6 +61,12 @@ impl Wizard {
         let input = cx.new(|cx| InputPage::new(&settings, &saved, cx));
         let output = cx.new(|cx| OutputPage::new(&settings, &saved, cx));
         let record = cx.new(|cx| RecordPage::new(&settings, &saved, cx));
+        let done = cx.new(|_| DonePage::default());
+        cx.subscribe(&done, |this, _, _: &Restart, cx| {
+            let skip = this.welcome.read(cx).skipped();
+            this.show(if skip { Page::Input } else { Page::Welcome }, cx)
+        })
+        .detach();
         cx.subscribe(&welcome, |this, _, _: &Continue, cx| {
             this.show(Page::Input, cx)
         })
@@ -74,8 +83,7 @@ impl Wizard {
         .detach();
         cx.subscribe(&record, |this, _, event: &RecordEvent, cx| match event {
             RecordEvent::Cancel => this.show(Page::Output, cx),
-            // The Done page is not ported yet.
-            RecordEvent::Saved => this.show(Page::Input, cx),
+            RecordEvent::Saved => this.show(Page::Done, cx),
         })
         .detach();
         Wizard {
@@ -85,6 +93,7 @@ impl Wizard {
             input,
             output,
             record,
+            done,
         }
     }
 
@@ -110,6 +119,10 @@ impl Wizard {
                 self.record
                     .update(cx, |record, cx| record.start(recording, cx));
             }
+            Page::Done => {
+                let file = self.output.read(cx).file(cx);
+                self.done.update(cx, |done, cx| done.set_file(file, cx));
+            }
             Page::Welcome => {}
         }
         self.page = page;
@@ -118,11 +131,10 @@ impl Wizard {
 
     /// Saves the input, output and recording pages. The Welcome page saves itself.
     fn save(&self, cx: &App) {
-        let result = Settings::load(&self.settings).and_then(|mut settings| {
-            self.input.read(cx).save(&mut settings, cx);
-            self.output.read(cx).save(&mut settings, cx);
-            self.record.read(cx).save(&mut settings, cx);
-            settings.save(&self.settings)
+        let result = Settings::update(&self.settings, |settings| {
+            self.input.read(cx).save(settings, cx);
+            self.output.read(cx).save(settings, cx);
+            self.record.read(cx).save(settings, cx);
         });
         if let Err(error) = result {
             eprintln!("Could not save the settings: {error}");
@@ -174,6 +186,7 @@ impl Render for Wizard {
             Page::Input => page.child(self.input.clone()),
             Page::Output => page.child(self.output.clone()),
             Page::Record => page.child(self.record.clone()),
+            Page::Done => page.child(self.done.clone()),
         }
     }
 }
@@ -197,9 +210,7 @@ struct PlatformWarning;
 impl Render for PlatformWarning {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let text = div().flex_shrink_0().child(PLATFORM_WARNING);
-        let ok = button("ok", "OK")
-            .h(px(FOOTER_HEIGHT))
-            .my_0()
+        let ok = footer_button("ok", "OK")
             .on_click(|_, window, _| window.remove_window());
         page(
             window,

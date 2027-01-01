@@ -5,11 +5,12 @@ use std::path::Path;
 use gpui::{App, ClickEvent, Context, Div, Entity, EventEmitter, Window, div, prelude::*};
 
 use crate::common::{
-    Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
-    labelled, navigation, page, radio, row, scroll_body, Tip,
+    Dim, Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, Tip, button,
+    checkbox, group, labelled, navigation, page, radio, row, scroll_body,
 };
-use crate::system::{self, Source};
-use crate::{opengl, x11};
+use crate::opengl;
+use crate::system::{Source, self};
+use crate::x11::{Area, self};
 
 // The names used in the settings, in the order of the lists.
 const VIDEO_BACKENDS: [&str; 5] = ["x11", "glinject", "v4l2", "pipewire", "wayland"];
@@ -44,20 +45,12 @@ pub(crate) enum InputEvent {
 
 impl EventEmitter<InputEvent> for InputPage {}
 
-/// Left, top, width and height.
-type Rectangle = [u32; 4];
-
 pub(crate) struct InputPage {
     profiles: Entity<ProfileBox>,
-    /// The outline of the rectangle that is being typed in, and where it is.
-    frame: Option<(x11::Area, Option<x11::Marks>)>,
-    screen_labels: Option<x11::Marks>,
-    /// Set while an area is being chosen on the screen.
-    selecting: bool,
     video_backend: Entity<Dropdown>,
     area: usize,
     screens: Entity<Dropdown>,
-    screen_areas: Vec<Rectangle>,
+    screen_areas: Vec<Area>,
     follow_fullscreen: bool,
     rectangle: [Entity<TextField>; 4],
     v4l2_device: Entity<TextField>,
@@ -77,6 +70,11 @@ pub(crate) struct InputPage {
     jack_capture: bool,
     jack_playback: bool,
     glinject: Vec<(&'static str, String)>,
+    /// The outline of the rectangle that is being typed in, and where it is.
+    frame: Option<(Area, Option<x11::Marks>)>,
+    screen_labels: Option<x11::Marks>,
+    /// Set while an area is being chosen on the screen.
+    selecting: bool,
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
@@ -170,13 +168,7 @@ impl InputPage {
             ProfileEvent::Save(file) => {
                 let mut settings = Settings::default();
                 this.save_profile(&mut settings, cx);
-                match settings.save(file) {
-                    Ok(()) => {
-                        let name = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-                        profiles.update(cx, |profiles, cx| profiles.refresh(name, cx));
-                    }
-                    Err(error) => eprintln!("Could not save the profile: {error}"),
-                }
+                profiles.update(cx, |profiles, cx| profiles.write(file, &settings, cx));
             }
         })
         .detach();
@@ -196,9 +188,6 @@ impl InputPage {
 
         let mut this = InputPage {
             profiles,
-            frame: None,
-            screen_labels: None,
-            selecting: false,
             video_backend,
             area: SCREEN,
             screens,
@@ -222,6 +211,9 @@ impl InputPage {
             jack_capture: true,
             jack_playback: false,
             glinject: Vec::new(),
+            frame: None,
+            screen_labels: None,
+            selecting: false,
         };
         this.refresh(cx);
         this.load_sources(ALSA, cx);
@@ -290,7 +282,7 @@ impl InputPage {
 
     /// Reads the screen configuration again.
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
-        let areas: Vec<Rectangle> = cx
+        let areas: Vec<Area> = cx
             .displays()
             .iter()
             .map(|display| {
@@ -401,12 +393,12 @@ impl InputPage {
     }
 
     /// Saves the page and the name of the chosen profile.
-    pub(crate) fn save(&self, settings: &mut Settings, cx: &gpui::App) {
+    pub(crate) fn save(&self, settings: &mut Settings, cx: &App) {
         settings.set("input/profile", self.profiles.read(cx).selected_name(cx));
         self.save_profile(settings, cx);
     }
 
-    fn save_profile(&self, settings: &mut Settings, cx: &gpui::App) {
+    fn save_profile(&self, settings: &mut Settings, cx: &App) {
         let backend = self.video_backend.read(cx).selected();
         settings.set("input/video_backend", VIDEO_BACKENDS[backend]);
         settings.set("input/video_x11_area", AREAS[self.area]);
@@ -462,7 +454,7 @@ impl InputPage {
     }
 
     /// The size of the video source, or zero if it is not known in advance.
-    pub(crate) fn video_size(&self, cx: &gpui::App) -> [u32; 2] {
+    pub(crate) fn video_size(&self, cx: &App) -> [u32; 2] {
         let [width, height] = match self.video_backend.read(cx).selected() {
             X11 => [&self.rectangle[2], &self.rectangle[3]],
             V4L2 => [&self.v4l2_size[0], &self.v4l2_size[1]],
@@ -473,7 +465,7 @@ impl InputPage {
     }
 
     /// Whether a fixed rectangle of the screen is recorded.
-    pub(crate) fn records_fixed_area(&self, cx: &gpui::App) -> bool {
+    pub(crate) fn records_fixed_area(&self, cx: &App) -> bool {
         self.video_backend.read(cx).selected() == X11 && self.area == FIXED
     }
 
@@ -553,7 +545,7 @@ impl InputPage {
                         .child(
                             checkbox("follow", "Record entire screen with cursor", self.follow_fullscreen)
                                 .tip("Record the entire screen on which the cursor is located, rather than following the cursor position.")
-                                .when(!follow_possible, |el| el.opacity(0.5))
+                                .dimmed(!follow_possible)
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     if follow_possible {
                                         this.follow_fullscreen = !this.follow_fullscreen;
@@ -567,7 +559,8 @@ impl InputPage {
                         || (self.area == CURSOR && !self.follow_fullscreen);
                     let choose = |id, label, window: bool, cx: &mut Context<Self>| {
                         button(id, label)
-                            .when(!possible, |el| el.opacity(0.5).cursor_default())
+                            .dimmed(!possible)
+                            .when(!possible, |el| el.cursor_default())
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 if possible {
                                     this.select_area(window, cx);
@@ -608,7 +601,7 @@ impl InputPage {
             .child(pair(["Scaled width:", "Scaled height:"], &self.scaled_size))
             .child(
                 checkbox("cursor", "Record cursor", self.record_cursor)
-                    .when(!cursor_recordable, |el| el.opacity(0.5))
+                    .dimmed(!cursor_recordable)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if cursor_recordable {
                             this.record_cursor = !this.record_cursor;
@@ -629,7 +622,7 @@ impl InputPage {
                     cx: &mut Context<Self>| {
             checkbox(id, label, checked)
                 .tip(tip)
-                .when(!audio, |el| el.opacity(0.5))
+                .dimmed(!audio)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if this.audio {
                         flip(this);
@@ -640,7 +633,7 @@ impl InputPage {
         let source = |list: &Entity<Dropdown>, backend: usize, cx: &mut Context<Self>| {
             let refresh = button("refresh", "Refresh")
                 .tip("Refreshes the list of sources.")
-                .when(!audio, |el| el.opacity(0.5))
+                .dimmed(!audio)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if this.audio {
                         this.load_sources(backend, cx);
@@ -687,9 +680,9 @@ impl InputPage {
 }
 
 /// The smallest rectangle around all screens.
-fn combine(areas: &[Rectangle]) -> Rectangle {
+fn combine(areas: &[Area]) -> Area {
     let Some(&[mut left, mut top, width, height]) = areas.first() else {
-        return Rectangle::default();
+        return Area::default();
     };
     let (mut right, mut bottom) = (left + width, top + height);
     for &[x, y, w, h] in areas {

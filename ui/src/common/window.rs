@@ -1,9 +1,10 @@
 //! The window itself: its options, title bar, page frame and resize edges.
 
 use gpui::{
-    App, Bounds, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels, ResizeEdge,
-    SharedString, Size, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative, rgb,
+    App, Bounds, Context, CursorStyle, Decorations, Div, MouseButton, PathBuilder, Pixels,
+    ResizeEdge, SharedString, Size, TitlebarOptions, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px, relative,
+    rgb,
 };
 
 use super::theme::{
@@ -31,6 +32,19 @@ pub(crate) fn window_options(
         is_resizable: true,
         ..Default::default()
     }
+}
+
+/// Opens a window showing the view that `build` makes.
+pub(crate) fn open_dialog<V: Render>(
+    title: SharedString,
+    initial: Size<Pixels>,
+    minimum: Size<Pixels>,
+    cx: &mut App,
+    build: impl FnOnce(&mut Context<V>) -> V + 'static,
+) {
+    let options = window_options(title, initial, minimum, cx);
+    cx.open_window(options, move |_, cx| cx.new(build))
+        .detach_and_log_err(cx);
 }
 
 /// A whole window: the title bar, the body and the footer below it.

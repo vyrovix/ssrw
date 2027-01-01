@@ -1,13 +1,45 @@
 //! Small controls whose state is kept by the caller, links and alerts.
 
-use gpui::{App, ClickEvent, Context, Div, PromptLevel, Stateful, Window, div, prelude::*, px, rgb};
+use gpui::{
+    App, ClickEvent, Context, Div, PromptLevel, Stateful, Styled, Window, div, prelude::*, px, rgb,
+};
 
 use super::layout::row;
 use super::theme::{
-    BORDER, BUTTON_HOVER, CONTROL_BACKGROUND, CONTROL_HEIGHT, CONTROL_OVERHANG, LINK_TEXT,
-    TEXT_COLOR,
+    BORDER, BUTTON_HOVER, CONTROL_BACKGROUND, CONTROL_HEIGHT, CONTROL_OVERHANG, FOOTER_HEIGHT,
+    LINK_TEXT, TEXT_COLOR,
 };
 use super::tooltip::Tip;
+
+/// A button at the bottom of a window, which is larger than the others.
+pub(crate) fn footer_button(id: &'static str, label: &'static str) -> Stateful<Div> {
+    button(id, label).h(px(FOOTER_HEIGHT)).my_0()
+}
+
+/// Greys out what cannot be used at the moment.
+pub(crate) trait Dim: Styled + Sized {
+    fn dimmed(self, dimmed: bool) -> Self {
+        if dimmed { self.opacity(0.5) } else { self }
+    }
+}
+
+impl<T: Styled> Dim for T {}
+
+/// Asks a yes or no question, and acts only on yes.
+pub(crate) fn confirm<V: 'static>(
+    question: &str,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    action: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+) {
+    let answer = window.prompt(PromptLevel::Warning, question, None, &["Yes", "No"], cx);
+    cx.spawn(async move |this, cx| {
+        if let Ok(0) = answer.await {
+            this.update(cx, action).ok();
+        }
+    })
+    .detach();
+}
 
 pub(crate) fn link(url: &'static str) -> impl IntoElement {
     div()

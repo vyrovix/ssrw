@@ -3,13 +3,14 @@
 //! Qt line, FFmpeg line, PLTHook line, window title.
 
 use gpui::{
-    App, Context, Entity, FontWeight, ScrollHandle, SharedString, Window, div, prelude::*, px, size,
+    App, Context, Entity, FontWeight, ScrollHandle, SharedString, Window, div, prelude::*, px,
+    size,
 };
 use gpui_platform::application;
 
 use crate::common::{
-    FOOTER_HEIGHT, PROJECT_URL, REPOSITORY_URL, Scrollbar, TITLE_SIZE, area, button, link, page,
-    scroll_body, window_options,
+    PROJECT_URL, REPOSITORY_URL, Scrollbar, TITLE_SIZE, area, footer_button, link, open_dialog,
+    page, scroll_body,
 };
 
 const NOTICE: &str = "SimpleScreenRecorder is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.";
@@ -66,9 +67,7 @@ impl Render for About {
             )
             .child(self.scrollbar.clone());
 
-        let close = button("close", "Close")
-            .h(px(FOOTER_HEIGHT))
-            .my_0()
+        let close = footer_button("close", "Close")
             .on_click(|_, window, _| window.remove_window());
 
         page(window, text(8), contents, close)
@@ -92,21 +91,16 @@ pub fn run_about(args: Vec<String>) {
 pub(crate) fn open_about(args: Vec<String>, cx: &mut App) {
     let text: Vec<SharedString> = args.into_iter().map(Into::into).collect();
     let title = text.get(8).cloned().unwrap_or_default();
-    let options = window_options(
-        title,
-        size(px(700.), px(560.)),
-        size(px(480.), px(400.)),
-        cx,
-    );
-    cx.open_window(options, |_, cx| {
+    let initial = size(px(700.), px(560.));
+    let minimum = size(px(480.), px(400.));
+    open_dialog(title, initial, minimum, cx, |cx: &mut Context<About>| {
         cx.activate(true);
         let scroll = ScrollHandle::new();
         let scrollbar = cx.new(|_| Scrollbar::new(scroll.clone()));
-        cx.new(|_| About {
+        About {
             text,
             scroll,
             scrollbar,
-        })
-    })
-    .detach_and_log_err(cx);
+        }
+    });
 }

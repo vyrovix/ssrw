@@ -7,7 +7,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use super::controls::button;
+use super::controls::{Dim, button};
 use super::layout::row;
 use super::theme::{
     BORDER, CONTROL_BACKGROUND, CONTROL_HEIGHT, CONTROL_OVERHANG, TEXT_COLOR, TITLE_TEXT,
@@ -257,7 +257,7 @@ impl Render for TextField {
         });
         row()
             .gap_1()
-            .when(!self.enabled, |el| el.opacity(0.5))
+            .dimmed(!self.enabled)
             .child(field)
             .children(arrows)
     }

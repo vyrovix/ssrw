@@ -8,6 +8,7 @@ use gpui::{
     WindowHandle, canvas, div, prelude::*, px, relative, rgb, size,
 };
 
+use super::controls::Dim;
 use super::popup::{open_popup, text_width};
 use super::theme::{
     BORDER, BUTTON_HOVER, CONTROL_BACKGROUND, CONTROL_HEIGHT, CONTROL_OVERHANG, LINE_HEIGHT,
@@ -252,7 +253,7 @@ impl Render for Dropdown {
             .child(div().flex_1().min_w_0().truncate().child(current))
             .child("▾")
             .child(tracker)
-            .when(!enabled, |el| el.opacity(0.5))
+            .dimmed(!enabled)
             .when_some(self.tip, |el, tip| el.tip(tip))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.toggle(window, cx)))
             // A click anywhere else in this window closes the list.
