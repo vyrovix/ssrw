@@ -72,7 +72,8 @@ MainWindow::MainWindow()
 	connect(shortcut, SIGNAL(activated()), this, SLOT(close()));
 
 	// warning for non-X11 window systems (e.g. Wayland)
-	if(!IsPlatformX11()) {
+	// the GPUI interface shows this warning itself, before it starts the recorder
+	if(!IsPlatformX11() && getenv("SSR_NO_PLATFORM_WARNING") == NULL) {
 		MessageBox(QMessageBox::Warning, NULL, MainWindow::WINDOW_CAPTION,
 				   MainWindow::tr("You are using a non-X11 window system (e.g. Wayland) which is only partially supported by SimpleScreenRecorder. "
 								  "Several features will most likely not work properly, consider choosing a X11/Xorg session at the login screen if you experience issues. "

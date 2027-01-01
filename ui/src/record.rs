@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::common::{
     Dropdown, Heights, Settings, TextField, Tip, alert, button, group, navigation, page, row,
-    scroll_body, toggle, unported_button,
+    scroll_body, text_box, toggle, unported_button,
 };
 use crate::recorder::{Message, Recorder, State};
 use crate::schedule::{self, Schedule};
@@ -540,12 +540,13 @@ impl Render for RecordPage {
             )
             .child(
                 group("Log").child(
-                    div()
-                        .id("log")
+                    text_box("log")
                         .h(px(90.))
-                        .overflow_y_scroll()
                         // Newest first, so that it is seen without scrolling.
-                        .children(self.log.iter().rev().map(|line| div().child(line.clone()))),
+                        .children(self.log.iter().rev().map(|line| {
+                            // Long lines wrap instead of leaving the box.
+                            div().w_full().min_w_0().flex_shrink_0().child(line.clone())
+                        })),
                 ),
             );
         let footer = navigation(

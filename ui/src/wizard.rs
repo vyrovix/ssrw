@@ -3,17 +3,21 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{App, Context, Entity, Pixels, Size, Window, canvas, div, prelude::*, px, size};
 use gpui_platform::application;
 
-use crate::common::{Settings, hide_tooltip, tallest, window_options};
+use crate::common::{
+    FOOTER_HEIGHT, Settings, button, hide_tooltip, page, scroll_body, tallest, window_options,
+};
 use crate::input::{InputEvent, InputPage};
 use crate::output::{OutputEvent, OutputPage};
 use crate::record::{RecordEvent, RecordPage, Recording};
 use crate::welcome::{Continue, Welcome};
 
 const TITLE: &str = "SimpleScreenRecorder";
+const PLATFORM_WARNING: &str = "You are using a non-X11 window system (e.g. Wayland) which is only partially supported by SimpleScreenRecorder. Several features will most likely not work properly, consider choosing a X11/Xorg session at the login screen if you experience issues. SimpleScreenRecorder is able to record Wayland sessions using the PipeWire backend, provided that your Wayland compositor supports it.";
 const WINDOW_WIDTH: f32 = 480.;
 /// Only for when neither the pages nor the screen could be measured.
 const FALLBACK_HEIGHT: f32 = 720.;
@@ -174,6 +178,38 @@ impl Render for Wizard {
     }
 }
 
+/// The same test as `IsPlatformX11` in `src/Global.hpp`.
+fn is_x11() -> bool {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    match std::env::var("XDG_SESSION_TYPE")
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "x11" => true,
+        "wayland" | "mir" => false,
+        _ => set("DISPLAY") && !set("WAYLAND_DISPLAY"),
+    }
+}
+
+struct PlatformWarning;
+
+impl Render for PlatformWarning {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let text = div().flex_shrink_0().child(PLATFORM_WARNING);
+        let ok = button("ok", "OK")
+            .h(px(FOOTER_HEIGHT))
+            .my_0()
+            .on_click(|_, window, _| window.remove_window());
+        page(
+            window,
+            TITLE.into(),
+            scroll_body("platform-warning").child(text),
+            ok,
+        )
+    }
+}
+
 /// Starts at the Welcome page, or the input page if Welcome is skipped. Returns
 /// once the window is closed, which also closes any other window, such as About.
 pub fn run_welcome(settings: PathBuf, version: &'static str) {
@@ -187,11 +223,13 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
                 .iter()
                 .any(|w| w.downcast::<Wizard>().is_some())
             {
-                if let Some(wizard) = closing.borrow_mut().take() {
-                    wizard.read(cx).save(cx);
-                    let record = wizard.read(cx).record.clone();
-                    record.update(cx, |record, _| record.shutdown());
-                }
+                // There is none yet while the platform warning is shown.
+                let Some(wizard) = closing.borrow_mut().take() else {
+                    return;
+                };
+                wizard.read(cx).save(cx);
+                let record = wizard.read(cx).record.clone();
+                record.update(cx, |record, _| record.shutdown());
                 cx.quit();
             }
         })
@@ -216,6 +254,31 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
                 .map_err(|error| eprintln!("Could not open the window: {error}"))
                 .ok();
 
+            // Shown first, and the main window only once it is dismissed. The
+            // hidden window above keeps the program running in between.
+            if !is_x11() {
+                let options = cx.update(|cx| {
+                    let size = size(px(WINDOW_WIDTH), px(260.));
+                    window_options(TITLE.into(), size, size, cx)
+                });
+                let warning = cx
+                    .open_window(options, |_, cx| {
+                        cx.activate(true);
+                        cx.new(|_| PlatformWarning)
+                    })
+                    .await
+                    .map_err(|error| eprintln!("Could not open the window: {error}"))
+                    .ok();
+                if let Some(warning) = warning {
+                    // Fails once the window is closed, however that happened.
+                    while warning.update(cx, |_, _, _| ()).is_ok() {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(50))
+                            .await;
+                    }
+                }
+            }
+
             let options = cx.update(|cx| {
                 let screen = cx
                     .primary_display()
@@ -233,7 +296,10 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
                 view
             })
             .await
-            .map_err(|error| eprintln!("Could not open the window: {error}"))
+            .map_err(|error| {
+                eprintln!("Could not open the window: {error}");
+                cx.update(|cx| cx.quit());
+            })
             .ok();
             // Only now, as closing the last window would quit.
             if let Some(measuring) = measuring {

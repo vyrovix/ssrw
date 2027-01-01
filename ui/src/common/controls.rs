@@ -107,3 +107,20 @@ pub(crate) fn unported_button(id: &'static str, label: &'static str) -> Stateful
         .cursor_default()
         .tip("Not ported to GPUI yet. Use the Qt interface.")
 }
+
+/// A bordered area for lines of text, which scrolls when they do not fit.
+pub(crate) fn text_box(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .overflow_x_hidden()
+        .overflow_y_scroll()
+        .px_2()
+        .py_1()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .rounded(px(3.))
+        .bg(rgb(CONTROL_BACKGROUND))
+}

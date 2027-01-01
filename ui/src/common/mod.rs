@@ -12,7 +12,7 @@ mod theme;
 mod tooltip;
 mod window;
 
-pub(crate) use controls::{alert, button, checkbox, link, radio, toggle, unported_button};
+pub(crate) use controls::{alert, button, checkbox, link, radio, text_box, toggle, unported_button};
 pub(crate) use dropdown::{Dropdown, Picked};
 pub(crate) use layout::{
     Heights, area, body, group, labelled, navigation, row, scroll_body, tallest,

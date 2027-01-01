@@ -75,6 +75,8 @@ impl Recorder {
             // schedule is turned off again as soon as the page is ready.
             .arg("--activate-schedule")
             .env("SSR_PRINT_STATUS", "1")
+            // Already shown when the interface started.
+            .env("SSR_NO_PLATFORM_WARNING", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
