@@ -2,13 +2,14 @@
 
 use std::path::Path;
 
-use gpui::{ClickEvent, Context, Div, Entity, EventEmitter, Window, div, prelude::*};
+use gpui::{App, ClickEvent, Context, Div, Entity, EventEmitter, Window, div, prelude::*};
 
 use crate::common::{
     Dropdown, Heights, Picked, ProfileBox, ProfileEvent, Settings, TextField, button, checkbox, group,
-    labelled, navigation, page, radio, row, scroll_body, Tip, unported_button,
+    labelled, navigation, page, radio, row, scroll_body, Tip,
 };
 use crate::system::{self, Source};
+use crate::{opengl, x11};
 
 // The names used in the settings, in the order of the lists.
 const VIDEO_BACKENDS: [&str; 5] = ["x11", "glinject", "v4l2", "pipewire", "wayland"];
@@ -25,7 +26,7 @@ const AREAS: [&str; 3] = ["screen", "fixed", "cursor"];
 const SCREEN: usize = 0;
 const FIXED: usize = 1;
 const CURSOR: usize = 2;
-/// Edited by the OpenGL dialog, which is not ported. Kept for profiles.
+/// Edited by the OpenGL dialog.
 const GLINJECT_KEYS: [&str; 6] = [
     "input/glinject_channel",
     "input/glinject_relax_permissions",
@@ -48,6 +49,11 @@ type Rectangle = [u32; 4];
 
 pub(crate) struct InputPage {
     profiles: Entity<ProfileBox>,
+    /// The outline of the rectangle that is being typed in, and where it is.
+    frame: Option<(x11::Area, Option<x11::Marks>)>,
+    screen_labels: Option<x11::Marks>,
+    /// Set while an area is being chosen on the screen.
+    selecting: bool,
     video_backend: Entity<Dropdown>,
     area: usize,
     screens: Entity<Dropdown>,
@@ -179,8 +185,20 @@ impl InputPage {
                 .detach();
         }
 
+        cx.observe(&screens, |this, screens, cx| {
+            if !screens.read(cx).is_open() {
+                this.screen_labels = None;
+            } else if this.screen_labels.is_none() {
+                this.screen_labels = x11::number_screens(&this.screen_areas);
+            }
+        })
+        .detach();
+
         let mut this = InputPage {
             profiles,
+            frame: None,
+            screen_labels: None,
+            selecting: false,
             video_backend,
             area: SCREEN,
             screens,
@@ -213,6 +231,61 @@ impl InputPage {
             .update(cx, |profiles, cx| profiles.refresh(&profile, cx));
         this.load(saved, cx);
         this
+    }
+
+    pub(crate) fn set_glinject(&mut self, values: Vec<(&'static str, String)>) {
+        self.glinject = values;
+    }
+
+    /// Removes what the page has drawn on the screen.
+    pub(crate) fn hide_marks(&mut self) {
+        self.frame = None;
+        self.screen_labels = None;
+    }
+
+    /// Outlines the rectangle while one of its numbers is being edited.
+    fn update_frame(&mut self, window: &Window, cx: &App) {
+        let editing = self.video_backend.read(cx).selected() == X11
+            && self.rectangle.iter().any(|field| field.read(cx).is_focused(window));
+        if !editing {
+            self.frame = None;
+            return;
+        }
+        let area = std::array::from_fn(|i| self.rectangle[i].read(cx).number());
+        if self.frame.as_ref().is_none_or(|frame| frame.0 != area) {
+            self.frame = Some((area, x11::outline(area)));
+        }
+    }
+
+    /// Lets the user drag a rectangle or click a window on the screen.
+    fn select_area(&mut self, window: bool, cx: &mut Context<Self>) {
+        if self.selecting {
+            return;
+        }
+        self.selecting = true;
+        let chosen = cx.background_spawn(async move { x11::select(window) });
+        cx.spawn(async move |this, cx| {
+            let chosen = chosen.await;
+            this.update(cx, |this, cx| {
+                this.selecting = false;
+                match chosen {
+                    Ok(Some([mut x, mut y, width, height])) => {
+                        // Only the size matters when following the cursor.
+                        if this.area == CURSOR {
+                            (x, y) = (0, 0);
+                        }
+                        for (field, value) in this.rectangle.iter().zip([x, y, width, height]) {
+                            field.update(cx, |field, cx| field.set_number(value, cx));
+                        }
+                        this.sync(cx);
+                    }
+                    Ok(None) => {}
+                    Err(error) => eprintln!("Can't select an area: {error}"),
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Reads the screen configuration again.
@@ -489,16 +562,31 @@ impl InputPage {
                                 })),
                         ),
                 )
-                .child(
+                .child({
+                    let possible = self.area == FIXED
+                        || (self.area == CURSOR && !self.follow_fullscreen);
+                    let choose = |id, label, window: bool, cx: &mut Context<Self>| {
+                        button(id, label)
+                            .when(!possible, |el| el.opacity(0.5).cursor_default())
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                if possible {
+                                    this.select_area(window, cx);
+                                }
+                            }))
+                    };
                     row()
-                        .child(unported_button("select-rectangle", "Select rectangle..."))
-                        .child(unported_button("select-window", "Select window...")),
-                )
+                        .child(choose("select-rectangle", "Select rectangle...", false, cx))
+                        .child(choose("select-window", "Select window...", true, cx))
+                })
                 .child(pair(["Left:", "Top:"], &self.rectangle[..2]))
                 .child(pair(["Width:", "Height:"], &self.rectangle[2..]))
             })
             .when(backend == GLINJECT, |el| {
-                el.child(row().child(unported_button("opengl", "OpenGL settings...")))
+                el.child(row().child(button("opengl", "OpenGL settings...").on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        opengl::open(cx.weak_entity(), this.glinject.clone(), cx)
+                    }),
+                )))
             })
             .when(backend == V4L2, |el| {
                 el.child(labelled("V4L2 device:", self.v4l2_device.clone()))
@@ -634,6 +722,7 @@ impl Heights for InputPage {
 
 impl Render for InputPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.update_frame(window, cx);
         let contents = scroll_body("input")
             .child(div().flex_shrink_0().child(self.profiles.clone()))
             .child(self.video_group(cx))

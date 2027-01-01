@@ -107,6 +107,10 @@ impl Dropdown {
         }
     }
 
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     pub(crate) fn selected(&self) -> usize {
         self.selected
     }

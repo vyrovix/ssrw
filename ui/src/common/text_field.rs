@@ -80,6 +80,10 @@ impl TextField {
         self.repeat = None;
     }
 
+    pub(crate) fn is_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
     pub(crate) fn text(&self) -> &str {
         &self.text
     }

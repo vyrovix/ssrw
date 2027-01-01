@@ -53,7 +53,7 @@ impl Wizard {
         let welcome = cx.new(|_| Welcome::new(settings.clone(), version, skip));
         let input = cx.new(|cx| InputPage::new(&settings, &saved, cx));
         let output = cx.new(|cx| OutputPage::new(&settings, &saved, cx));
-        let record = cx.new(|cx| RecordPage::new(&saved, cx));
+        let record = cx.new(|cx| RecordPage::new(&settings, &saved, cx));
         cx.subscribe(&welcome, |this, _, _: &Continue, cx| {
             this.show(Page::Input, cx)
         })
@@ -70,6 +70,8 @@ impl Wizard {
         .detach();
         cx.subscribe(&record, |this, _, event: &RecordEvent, cx| match event {
             RecordEvent::Cancel => this.show(Page::Output, cx),
+            // The Done page is not ported yet.
+            RecordEvent::Saved => this.show(Page::Input, cx),
         })
         .detach();
         Wizard {
@@ -86,6 +88,7 @@ impl Wizard {
         // Its element is about to go away without being left by the pointer.
         hide_tooltip(cx);
         self.save(cx);
+        self.input.update(cx, |input, _| input.hide_marks());
         match page {
             Page::Input => self.input.update(cx, |input, cx| input.refresh(cx)),
             Page::Output => {
@@ -186,6 +189,8 @@ pub fn run_welcome(settings: PathBuf, version: &'static str) {
             {
                 if let Some(wizard) = closing.borrow_mut().take() {
                     wizard.read(cx).save(cx);
+                    let record = wizard.read(cx).record.clone();
+                    record.update(cx, |record, _| record.shutdown());
                 }
                 cx.quit();
             }
